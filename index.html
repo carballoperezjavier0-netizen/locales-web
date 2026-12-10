@@ -5,162 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Locales">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#006A60">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="iconos/icono-180.png">
 <link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="estilo.css">
 <title>Locales</title>
-<style>
-  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f4fbf8; color: #161d1c; }
-  header { background: #006A60; color: #fff; padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; }
-  header h1 { margin: 0; font-size: 20px; }
-  header small { opacity: .85; }
-  main { padding: 12px 16px calc(env(safe-area-inset-bottom) + 24px); }
-  .prueba { background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-  .prueba h2 { font-size: 16px; margin: 0 0 6px; }
-  .res { font-size: 14px; margin-top: 6px; white-space: pre-wrap; }
-  .ok { color: #1b7a3a; } .mal { color: #b3261e; } .pend { color: #6f7977; }
-  button, .boton { font: inherit; font-size: 15px; background: #006A60; color: #fff; border: 0; border-radius: 20px; padding: 9px 16px; margin-top: 6px; display: inline-block; }
-  button:disabled { opacity: .5; }
-  #mapa { height: 220px; border-radius: 8px; margin-top: 8px; }
-  input[type=file] { margin-top: 6px; font-size: 14px; }
-</style>
 </head>
 <body>
-<header>
-  <h1>Locales · prueba del iPhone</h1>
-  <small>Versión <span id="version"></span>. Haz cada prueba y al final toca «Mandar el resultado».</small>
-</header>
-<main>
-  <div class="prueba" id="p-instalada">
-    <h2>1. Abierta desde el icono</h2>
-    <div class="res"></div>
-  </div>
-  <div class="prueba" id="p-datos">
-    <h2>2. Guardar datos en el teléfono</h2>
-    <div class="res"></div>
-  </div>
-  <div class="prueba" id="p-gps">
-    <h2>3. GPS</h2>
-    <button id="b-gps">Mi ubicación</button>
-    <div class="res pend">Sin probar.</div>
-  </div>
-  <div class="prueba" id="p-compartir">
-    <h2>4. Mandar un archivo por WhatsApp</h2>
-    <button id="b-compartir">Compartir archivo de prueba</button>
-    <div class="res pend">Sin probar. Mándaselo a Javier: así se ve si llega igual al PC.</div>
-  </div>
-  <div class="prueba" id="p-archivo">
-    <h2>5. Abrir un archivo (como el paquete)</h2>
-    <div>Guarda en Archivos el paquete que te mande Javier por WhatsApp y elígelo aquí.</div>
-    <input type="file" id="f-archivo">
-    <div class="res pend">Sin probar.</div>
-  </div>
-  <div class="prueba" id="p-mapa">
-    <h2>6. Mapa</h2>
-    <div id="mapa"></div>
-    <div class="res pend">Cargando…</div>
-  </div>
-  <div class="prueba" id="p-offline">
-    <h2>7. Sin conexión</h2>
-    <div class="res pend">Preparando…</div>
-  </div>
-  <button id="b-resultado">Mandar el resultado</button>
-</main>
+<div id="raiz">
+  <div id="banda"></div>
+  <header class="barra" id="cab"></header>
+  <main id="cuerpo"></main>
+  <nav class="pestanas" id="nav"></nav>
+</div>
+<div id="modal"><div class="caja" id="caja" role="dialog" aria-modal="true"></div></div>
+<div id="aviso" role="status"></div>
 <script src="leaflet/leaflet.js"></script>
-<script>
-'use strict';
-const VERSION = 'w0';
-document.getElementById('version').textContent = VERSION;
-const res = {};
-function poner(id, texto, clase) {
-  const el = document.querySelector('#' + id + ' .res');
-  el.textContent = texto; el.className = 'res ' + clase;
-  res[id] = (clase === 'ok' ? '✓ ' : clase === 'mal' ? '✗ ' : '· ') + texto;
-}
-
-// 1. Abierta como app de la pantalla de inicio (Safari: navigator.standalone).
-const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-poner('p-instalada', instalada ? 'Sí, abierta desde el icono.' :
-  'No: está abierta en Safari. Toca Compartir (cuadro con flecha) → «Añadir a pantalla de inicio», y ábrela desde ese icono.',
-  instalada ? 'ok' : 'mal');
-
-// 2. IndexedDB: cuenta las veces que se abrió; si el número sube, los datos se conservan.
-(async () => {
-  try {
-    const db = await new Promise((ok, mal) => {
-      const r = indexedDB.open('locales-prueba', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('ajustes');
-      r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
-    });
-    const tx = db.transaction('ajustes', 'readwrite'), st = tx.objectStore('ajustes');
-    const n = await new Promise(ok => { const g = st.get('aperturas'); g.onsuccess = () => ok((g.result || 0) + 1); });
-    st.put(n, 'aperturas');
-    let persiste = 'desconocido';
-    if (navigator.storage && navigator.storage.persist) persiste = (await navigator.storage.persist()) ? 'sí' : 'no';
-    poner('p-datos', 'Funciona. Veces abierta: ' + n + ' (ciérrala y ábrela: debe subir). Protegidos contra borrado: ' + persiste + '.', 'ok');
-  } catch (e) { poner('p-datos', 'No funciona: ' + e, 'mal'); }
-})();
-
-// 3. GPS
-document.getElementById('b-gps').onclick = () => {
-  poner('p-gps', 'Buscando…', 'pend');
-  navigator.geolocation.getCurrentPosition(
-    p => poner('p-gps', p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6) + ' (±' + Math.round(p.coords.accuracy) + ' m)', 'ok'),
-    e => poner('p-gps', 'No funciona: ' + e.message, 'mal'),
-    { enableHighAccuracy: true, timeout: 30000 });
-};
-
-// 4. Compartir: el archivo se prepara antes del toque (Safari exige que share() salga directo del toque).
-const hoy = new Date().toISOString().slice(0, 10);
-const csv = 'Fila;Fecha;Comercial;ID_Cliente;Nombre;Observaciones\n' +
-  'PRUEBA;' + hoy.split('-').reverse().join('/') + ';Prueba;HAB-C99-001;Cafetería «La Esquina» ñ;"con ; y ""comillas"""\n';
-const archivo = new File([csv], 'prueba_iphone_' + hoy + '.csv', { type: 'text/csv' });
-document.getElementById('b-compartir').onclick = async () => {
-  if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
-    try { await navigator.share({ files: [archivo] }); poner('p-compartir', 'Se abrió el menú de compartir. ¿Llegó a WhatsApp? (díselo a Javier)', 'ok'); }
-    catch (e) { poner('p-compartir', e.name === 'AbortError' ? 'Cancelado.' : 'Falló: ' + e, e.name === 'AbortError' ? 'pend' : 'mal'); }
-  } else {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(archivo); a.download = archivo.name; a.click();
-    poner('p-compartir', 'Este teléfono no deja compartir archivos: se descargó.', 'mal');
-  }
-};
-
-// 5. Abrir archivo (sin filtro de tipo: los .json de WhatsApp pueden salir en gris con accept).
-document.getElementById('f-archivo').onchange = async ev => {
-  const f = ev.target.files[0]; if (!f) return;
-  try {
-    const o = JSON.parse((await f.text()).replace(/^﻿/, ''));
-    poner('p-archivo', 'Leído: ' + f.name + '. Comercial: ' + (o.comercial || '?') + ', ' + ((o.clientes || []).length) + ' clientes, ' + ((o.rutas || []).length) + ' visitas.', 'ok');
-  } catch (e) { poner('p-archivo', 'Se abrió ' + f.name + ' pero no es un paquete: ' + e.message, 'mal'); }
-};
-
-// 6. Mapa OSM en línea.
-const mapa = L.map('mapa').setView([23.1136, -82.3666], 13);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
-// Se cuentan las imágenes y no los eventos: las teselas en caché cargan antes de poder escucharlos.
-setTimeout(() => {
-  const imgs = [...document.querySelectorAll('#mapa img.leaflet-tile')];
-  const teselasOk = imgs.filter(i => i.complete && i.naturalWidth > 0).length, teselasMal = imgs.length - teselasOk;
-  poner('p-mapa', teselasOk > 0 ? 'Carga (' + teselasOk + ' trozos' + (teselasMal ? ', ' + teselasMal + ' con error' : '') + ').' :
-  'No carga el mapa (' + teselasMal + ' trozos sin cargar). ¿Hay internet?', teselasOk > 0 ? 'ok' : 'mal');
-}, 10000);
-
-// 7. Service worker: la app abre sin internet.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
-    .then(() => poner('p-offline', 'Lista. Pon el modo avión, ciérrala y ábrela: debe abrir igual.', 'ok'))
-    .catch(e => poner('p-offline', 'No funciona: ' + e, 'mal'));
-} else poner('p-offline', 'Este navegador no lo permite.', 'mal');
-
-// Resultado para Javier.
-document.getElementById('b-resultado').onclick = async () => {
-  const t = 'Prueba Locales iPhone ' + VERSION + '\n' + navigator.userAgent + '\n\n' +
-    ['p-instalada', 'p-datos', 'p-gps', 'p-compartir', 'p-archivo', 'p-mapa', 'p-offline'].map((k, i) => (i + 1) + '. ' + (res[k] || 'sin probar')).join('\n');
-  if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) { /* cancelado */ } }
-  else { await navigator.clipboard.writeText(t); alert('Copiado: pégalo en WhatsApp.'); }
-};
-</script>
+<script src="logica.js"></script>
+<script src="datos.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,93 @@
+/* Locales web: móvil primero, colores de la APK (primario #006A60). */
+:root {
+  --p: #006A60; --sobre-p: #fff; --pc: #9EF2E4; --sc: #CCE8E2; --fondo: #f4fbf8; --tarjeta: #fff; --var: #dbe5e2;
+  --texto: #161d1c; --suave: #3f4946; --borde: #6f7977; --error: #b3261e; --verde: #2E7D32; --gris: #546E7A;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { font: 16px/1.35 -apple-system, system-ui, "Segoe UI", sans-serif; background: var(--fondo); color: var(--texto); }
+#raiz { display: flex; flex-direction: column; height: 100%; max-width: 640px; margin: 0 auto; background: var(--fondo); }
+header.barra { background: var(--p); color: var(--sobre-p); padding: calc(env(safe-area-inset-top) + 8px) 8px 8px 16px; display: flex; align-items: center; gap: 4px; min-height: 56px; }
+header.barra .tit { flex: 1; min-width: 0; }
+header.barra h1 { margin: 0; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header.barra small { display: block; opacity: .9; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header.barra button, header.barra a { color: #fff; background: transparent; border: 0; font: inherit; font-size: 15px; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 22px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+header.barra button:active { background: rgba(255,255,255,.2); }
+main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 24px; }
+main.sin-relleno { padding: 0; }
+nav.pestanas { display: flex; background: #e9f2ef; border-top: 1px solid var(--var); padding-bottom: env(safe-area-inset-bottom); }
+nav.pestanas a { flex: 1; text-align: center; padding: 8px 0 6px; color: var(--suave); text-decoration: none; font-size: 13px; min-height: 52px; }
+nav.pestanas a b { display: block; font-size: 20px; line-height: 24px; font-weight: normal; }
+nav.pestanas a.act { color: var(--p); font-weight: 600; }
+nav.pestanas a.act b { background: var(--sc); border-radius: 12px; width: 56px; margin: 0 auto; }
+
+.tarjeta { background: var(--tarjeta); border-radius: 12px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tarjeta.hecha { background: var(--var); }
+.tarjeta.pulsable { cursor: pointer; }
+.fila { display: flex; align-items: center; gap: 10px; }
+.fila > .col { flex: 1; min-width: 0; }
+.col .t { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col .s { font-size: 14px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col .m { font-size: 12px; color: var(--suave); }
+.estado { color: var(--p); font-size: 14px; font-weight: 600; }
+.num { background: var(--p); color: #fff; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.ok { color: var(--verde); font-weight: 600; } .no { color: var(--error); font-weight: 600; } .pend { color: var(--suave); font-weight: 600; }
+.suave { color: var(--suave); font-size: 14px; }
+.error { color: var(--error); }
+h2 { font-size: 17px; margin: 14px 0 6px; } h3 { font-size: 15px; margin: 12px 0 4px; }
+.vacio { text-align: center; color: var(--suave); padding: 32px 16px; white-space: pre-line; }
+
+button, .boton { font: inherit; font-size: 16px; min-height: 44px; border-radius: 22px; padding: 0 18px; border: 1px solid var(--p); background: transparent; color: var(--p); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; cursor: pointer; }
+button.lleno, .boton.lleno { background: var(--p); color: #fff; }
+button.ancho { width: 100%; margin-top: 6px; }
+button.texto { border: 0; padding: 0 10px; }
+button.peligro { color: var(--error); border-color: var(--error); }
+button.texto.peligro { border: 0; }
+button:disabled { opacity: .45; }
+button.icono { border: 0; padding: 0; min-width: 44px; font-size: 22px; }
+.fab { position: fixed; right: max(16px, calc(50% - 304px)); bottom: calc(env(safe-area-inset-bottom) + 68px); box-shadow: 0 3px 8px rgba(0,0,0,.3); background: var(--pc); color: #00201C; border: 0; border-radius: 16px; min-height: 52px; font-weight: 600; z-index: 5; }
+
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; -webkit-overflow-scrolling: touch; }
+.chips > * { flex: none; }
+.chip { border: 1px solid var(--borde); color: var(--texto); background: transparent; border-radius: 8px; min-height: 36px; padding: 0 12px; font-size: 14px; display: inline-flex; align-items: center; }
+.chip.sel { background: var(--sc); border-color: var(--sc); font-weight: 600; }
+select.chip { appearance: none; -webkit-appearance: none; padding-right: 24px; max-width: 200px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23161d1c' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 8px center; }
+select.chip.sel { background-color: var(--sc); }
+
+label.campo { display: block; margin: 8px 0 0; font-size: 13px; color: var(--suave); }
+label.campo input, label.campo select, label.campo textarea, input.busca { display: block; width: 100%; font: inherit; font-size: 16px; color: var(--texto); background: #fff; border: 1px solid var(--borde); border-radius: 6px; padding: 10px; margin-top: 2px; min-height: 44px; }
+label.campo.mal input, label.campo.mal select, label.campo.mal textarea { border: 2px solid var(--error); }
+label.campo .ayuda { font-size: 12px; margin-top: 2px; } label.campo.mal .ayuda { color: var(--error); }
+input.busca { margin-bottom: 6px; }
+.dos { display: flex; gap: 8px; } .dos > * { flex: 1; min-width: 0; }
+label.casilla { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; }
+input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--p); flex: none; }
+.barra-prog { height: 6px; background: var(--sc); border-radius: 3px; overflow: hidden; margin: 4px 0 8px; }
+.barra-prog > i { display: block; height: 100%; background: var(--p); }
+.var { background: var(--var); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.var .fila { justify-content: space-between; } .var .peso { font-size: 12px; color: var(--suave); text-align: right; }
+.buena { color: var(--verde); } .mala { color: var(--error); }
+.punt { font-size: 24px; font-weight: 700; }
+.seg { display: flex; border: 1px solid var(--borde); border-radius: 20px; overflow: hidden; margin: 8px 0; }
+.seg button { flex: 1; border: 0; border-radius: 0; background: transparent; color: var(--texto); }
+.seg button.sel { background: var(--sc); font-weight: 600; }
+
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+#modal.ver { display: flex; }
+#modal .caja { background: #fff; border-radius: 24px; padding: 20px; width: 100%; max-width: 420px; max-height: calc(100% - 32px); overflow-y: auto; }
+#modal h2 { margin: 0 0 10px; font-size: 20px; }
+#modal .botones { display: flex; flex-direction: column; align-items: flex-end; margin-top: 10px; }
+#modal .botones.fila-b { flex-direction: row; justify-content: flex-end; flex-wrap: wrap; }
+#aviso { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 80px); background: #2b3230; color: #fff; padding: 12px 18px; border-radius: 8px; z-index: 60; max-width: 90%; display: none; font-size: 15px; }
+#aviso.ver { display: block; }
+.banda { background: #fff4d6; color: #5a4300; padding: 8px 12px; font-size: 14px; }
+.banda button { color: #5a4300; border-color: #5a4300; min-height: 36px; margin-left: 8px; font-size: 14px; }
+.banda.nueva { background: var(--pc); color: #00201C; }
+.banda.nueva button { color: #00201C; border-color: #00201C; }
+
+.mapa-caja { position: relative; height: 100%; }
+#mapa { height: 100%; width: 100%; }
+.leyenda { position: absolute; left: 8px; bottom: 8px; z-index: 500; background: rgba(255,255,255,.92); border-radius: 8px; padding: 6px 8px; font-size: 12px; max-height: 40%; overflow-y: auto; }
+.leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.punto-num { background: var(--p); color: #fff; border: 2px solid #fff; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
+.leaflet-popup-content { font-size: 14px; } .leaflet-popup-content button { min-height: 36px; padding: 0 12px; margin: 2px 2px 0 0; font-size: 14px; }
