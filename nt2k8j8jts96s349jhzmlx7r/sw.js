@@ -1,5 +1,8 @@
 // Guarda la app en el teléfono para que abra sin internet. Cambiar VERSION al publicar una versión nueva.
-const VERSION = 'w1';
+const VERSION = 'w2';
+// w2 (10/12/2026): el mapa que se ve con internet queda guardado para verlo sin conexión (no se descarga nada por adelantado).
+// shortcut: la caché de teselas no tiene tope ni caducidad; si el teléfono se queda sin espacio, poner un tope.
+const TESELAS = 'teselas';
 const ARCHIVOS = ['./', 'index.html', 'estilo.css', 'logica.js', 'datos.js', 'app.js', 'manifest.webmanifest',
   'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
   'leaflet/leaflet.js', 'leaflet/leaflet.css', 'leaflet/images/layers-2x.png'];
@@ -12,12 +15,20 @@ self.addEventListener('install', e => {
 self.addEventListener('message', e => { if (e.data === 'saltar') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TESELAS).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
-// Archivos de la app: primero la caché. Teselas y lo demás: la red (el navegador ya guarda las teselas vistas).
+// Archivos de la app: primero la caché. Teselas de OSM: primero la caché «teselas»; si no está, la red y se guarda.
 self.addEventListener('fetch', e => {
-  if (new URL(e.request.url).origin !== location.origin) return;
+  const u = new URL(e.request.url);
+  if (u.hostname === 'tile.openstreetmap.org') {
+    e.respondWith(caches.open(TESELAS).then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => {
+      if (res.ok) c.put(e.request, res.clone());
+      return res;
+    }))));
+    return;
+  }
+  if (u.origin !== location.origin) return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request)));
 });

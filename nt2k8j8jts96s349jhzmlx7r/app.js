@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w1';
+const VERSION = 'w2';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -645,7 +645,7 @@ function pMapa(partes) {
 function dibujarMapa(dia, estados, todos) {
   if (typeof L === 'undefined') { $('#mapa').innerHTML = '<div class="vacio">No se pudo cargar el mapa.</div>'; return; }
   const m = mapaObj = L.map('mapa', { zoomControl: true }).setView([23.1136, -82.3666], 12);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' }).addTo(m);
   const pts = [];
   const tarjeta = (l, extra) => '<b>' + esc(l.codigo + ' · ' + l.nombre) + '</b><br>' + esc(unir([l.estado, l.proceso], ' • ')) + '<br>' + (extra || '') +
     '<button data-a="abrirFicha" data-id="' + l.id + '">Ficha</button>' + extra2(l) + '<a class="boton" style="min-height:36px;padding:0 12px;font-size:14px" href="' + urlLlegar(punto(l)) + '">Cómo llegar</a>';
