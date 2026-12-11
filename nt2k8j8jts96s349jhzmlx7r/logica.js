@@ -231,6 +231,10 @@
     /** Catalogo.puedePedir */
     function puedePedir(cat, estado) { const e = buscarEstado(cat, estado); return e ? e.puedePedir : ['1', '1.5', '2'].includes(prefijo(estado)); }
     /** Catalogo.llevaProceso (= permiteProceso con Catalogo.actual) */
+    /** Catalogo.obligatorios y CAMPOS_OBLIGATORIOS / faltan (Catalogo.kt, 10/12/2026) */
+    const CAMPOS_OBLIGATORIOS = { tipo: 'Tipo de negocio', contacto: 'Nombre del contacto', telefono: 'Teléfono', direccion: 'Dirección', municipio: 'Municipio', nombreFiscal: 'Nombre fiscal' };
+    function obligatorios(cat, estado) { const e = buscarEstado(cat, estado); return e && e.obligatorios ? e.obligatorios : []; }
+    function faltan(l, cat) { const p = obligatorios(cat, l.estado); return Object.keys(CAMPOS_OBLIGATORIOS).filter(k => p.includes(k) && esBlanco(l[k])); }
     function llevaProceso(cat, estado) { const e = buscarEstado(cat, estado); return e ? e.llevaProceso : trimKt(estado).startsWith('3'); }
     /** Catalogo.estadosProspeccion */
     function estadosProspeccion(pasa, todos) {
@@ -623,7 +627,8 @@
 
     // Paquete.catalogo (privada)
     function catalogoDeObjeto(o) {
-        const estados = objetosJ(arrJ(o, 'estados')).map(e => ({ nombre: textoJ(e, 'nombre'), puedePedir: optBooleanJ(e, 'puedePedir'), llevaProceso: optBooleanJ(e, 'llevaProceso') }))
+        const estados = objetosJ(arrJ(o, 'estados')).map(e => ({ nombre: textoJ(e, 'nombre'), puedePedir: optBooleanJ(e, 'puedePedir'), llevaProceso: optBooleanJ(e, 'llevaProceso'),
+            obligatorios: textosJ(arrJ(e, 'obligatorios')).filter(k => Object.prototype.hasOwnProperty.call(CAMPOS_OBLIGATORIOS, k)) }))
             .filter(e => e.nombre !== '');
         const variables = objetosJ(arrJ(o, 'variables')).map(v => variable(textoJ(v, 'nombre'), optDoubleJ(v, 'peso', 0), textosJ(arrJ(v, 'buenas')), textosJ(arrJ(v, 'malas')), optBooleanJ(v, 'eliminatoria')))
             .filter(v => v.nombre !== '' && v.peso > 0);
@@ -1198,8 +1203,9 @@
         if (codigo.length < 2) error = 'Escribe el ID';
         else { const u = codigoUsadoPor(d.estado, codigo, l.id); if (u !== null) error = 'El ID ' + codigo + ' ya lo tiene «' + u + '»'; }
         if (cat.estados.length && permiteProceso(cat, l.estado) && esBlanco(l.proceso)) return { error: 'El estado ' + l.estado + ' lleva paso de contratación: elige el Proceso' };
-        if (error || esBlanco(l.nombre) || validarCoordenadas(lat, lon)) {
-            return { error: 'Revisa los campos marcados en rojo', errorCodigo: error, errorNombre: esBlanco(l.nombre) ? 'Escribe el nombre del local' : null, errorUbicacion: validarCoordenadas(lat, lon) };
+        const falta = faltan(l, cat);
+        if (error || esBlanco(l.nombre) || validarCoordenadas(lat, lon) || falta.length) {
+            return { error: falta.length ? 'Faltan: ' + falta.map(k => CAMPOS_OBLIGATORIOS[k]).join(', ') : 'Revisa los campos marcados en rojo', faltan: falta, errorCodigo: error, errorNombre: esBlanco(l.nombre) ? 'Escribe el nombre del local' : null, errorUbicacion: validarCoordenadas(lat, lon) };
         }
         const vipOn = l.vipApp === '1';
         const vipIgual = vipOn === vipActivo(delBd) &&
@@ -1236,7 +1242,7 @@
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación
         FORMATOS_INICIALES, VARIABLES_INICIALES, RECORDATORIOS_AUTO, ESTADOS, PROCESOS, catalogoInicial, prefijo, puedePedir,
-        llevaProceso, estadosProspeccion, estadosComercial, estadoPropuesto, claveFormato, textoFormato, nota, total, eliminada, pasa,
+        llevaProceso, CAMPOS_OBLIGATORIOS, obligatorios, faltan, estadosProspeccion, estadosComercial, estadoPropuesto, claveFormato, textoFormato, nota, total, eliminada, pasa,
         // modelo
         CLASE_VENTAS, CLASE_PROSPECCION, nuevoLocal, nuevaVisita, listo, coincide, contactoCompleto, esVentas, clase, permiteProceso,
         vipActivo, vipBloqueado, vipTexto, vipError, conVipDelTelefono, vipTrasEnvio, recordatoriosAuto, equiposAGuardar, franja,

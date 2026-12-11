@@ -378,7 +378,8 @@ async function guardarVisita() {
   });
   if (r.error) { aviso(r.error); return; }
   await mut(e => { let s = Lg.guardarVisita(e, r.visita, ahora()).estado; if (r.local) s = Lg.guardarLocal(s, r.local, ahora()).estado; return s; });
-  aviso('Visita guardada');
+  const falta = r.local ? Lg.faltan(r.local, c) : [];
+  aviso(falta.length ? 'Visita guardada. Faltan datos de la ficha: ' + falta.map(k => Lg.CAMPOS_OBLIGATORIOS[k]).join(', ') : 'Visita guardada');
   VS = null; volver('#ruta');
 }
 
@@ -401,23 +402,27 @@ function pFicha(id) {
   if (F.abrirProsp) return pProspeccion();
   const estadosNuevo = F.prosp ? Lg.estadosProspeccion(F.prosp.pasa, estados) : estados.filter(x => Lg.prefijo(x) !== '3');
   const o = F.original;
+  // Campos obligatorios del estado: asterisco siempre; rojo tras intentar guardar (F.intento)
+  const oblig = Lg.obligatorios(c, l.estado), falta = F.intento ? Lg.faltan(l, c) : [];
+  const et = k => Lg.CAMPOS_OBLIGATORIOS[k] + (oblig.includes(k) ? ' *' : '');
+  const err = k => falta.includes(k) ? 'Obligatorio en ' + l.estado : null;
   let h = '';
   if (o.deHerramienta) {
     const ruta = o.rutaVentas === '' ? 'Sin ruta de ventas' : 'Ruta ' + o.rutaVentas + (o.diaVentas ? ' · ' + o.diaVentas : '') + (o.ordenVentas ? ' · nº ' + o.ordenVentas : '');
     h += '<div class="suave" style="white-space:pre-line">' + esc(unir(['ID ' + o.codigo + ' (de la herramienta)', Lg.clase(o, c) + ' · ' + ruta,
       unir([o.vendedor ? 'Comercial: ' + o.vendedor : '', o.ultimaVisita ? 'Última visita: ' + o.ultimaVisita : ''], ' · ')], '\n')) + '</div>';
   } else h += campoHtml('ID', 'f.codigo', l.codigo, { error: F.errCodigo, ayuda: 'ID provisional del teléfono. La herramienta le da después su ID oficial.', auto: 'characters' });
-  h += campoHtml('Nombre del local', 'f.nombre', l.nombre, { error: F.errNombre }) + campoHtml('Nombre fiscal', 'f.nombreFiscal', l.nombreFiscal, { auto: 'words' });
+  h += campoHtml('Nombre del local', 'f.nombre', l.nombre, { error: F.errNombre }) + campoHtml(et('nombreFiscal'), 'f.nombreFiscal', l.nombreFiscal, { auto: 'words', error: err('nombreFiscal') });
   if (!o.deHerramienta) h += '<div class="suave">Escribe el nombre exactamente igual que en la app web de pedidos: así se enlazan sus pedidos con este cliente.</div>';
   h += '<div id="repetidos" class="error suave"></div>';
-  h += c.tiposNegocio.length ? selectHtml('Tipo de negocio', 'f.tipo', l.tipo, ['', ...c.tiposNegocio]) : campoHtml('Tipo de negocio', 'f.tipo', l.tipo);
+  h += c.tiposNegocio.length ? selectHtml(et('tipo'), 'f.tipo', l.tipo, ['', ...c.tiposNegocio], { mal: !!err('tipo') }) : campoHtml(et('tipo'), 'f.tipo', l.tipo, { error: err('tipo') });
   h += campoHtml('Equipos a instalar', 'f.equiposApp', l.equiposApp, { modo: 'numeric', ayuda: 'Para quitarlos escribe 0' });
-  h += '<h3>Contacto</h3>' + campoHtml('Nombre del contacto', 'f.contacto', l.contacto, { auto: 'words' }) + campoHtml('Teléfono', 'f.telefono', l.telefono, { tipo: 'tel' });
+  h += '<h3>Contacto</h3>' + campoHtml(et('contacto'), 'f.contacto', l.contacto, { auto: 'words', error: err('contacto') }) + campoHtml(et('telefono'), 'f.telefono', l.telefono, { tipo: 'tel', error: err('telefono') });
   h += '<h3>Ubicación</h3><div class="dos"><button data-a="gps" id="bGps">⌖ Mi ubicación</button></div>';
   h += '<div class="dos">' + campoHtml('Latitud', 'f.latitud', l.latitud, { modo: 'decimal', id: 'f-latitud' }) + campoHtml('Longitud', 'f.longitud', l.longitud, { modo: 'decimal', id: 'f-longitud' }) + '</div>';
   h += '<div class="suave' + (F.errUbic ? ' error' : '') + '" id="errUbic">' + esc(F.errUbic || 'Puedes pegar «latitud, longitud» de Google Maps en Latitud') + '</div>';
-  h += campoHtml('Dirección', 'f.direccion', l.direccion, { multi: true, lineas: 2 });
-  h += '<label class="campo">Municipio<input type="text" list="dlMun" data-b="f.municipio" value="' + esc(l.municipio) + '"></label><datalist id="dlMun">' + c.municipios.map(m => '<option value="' + esc(m) + '">').join('') + '</datalist>';
+  h += campoHtml(et('direccion'), 'f.direccion', l.direccion, { multi: true, lineas: 2, error: err('direccion') });
+  h += '<label class="campo' + (err('municipio') ? ' mal' : '') + '">' + esc(et('municipio')) + '<input type="text" list="dlMun" data-b="f.municipio" value="' + esc(l.municipio) + '">' + (err('municipio') ? '<div class="ayuda">' + esc(err('municipio')) + '</div>' : '') + '</label><datalist id="dlMun">' + c.municipios.map(m => '<option value="' + esc(m) + '">').join('') + '</datalist>';
   if (editando) h += selectHtml('Estado', 'f.estado', l.estado, Lg.estadosComercial(estados, l.estado), { re: true });
   else {
     const hacer = F.prosp ? REPETIR_PROSP : HACER_PROSP;
@@ -490,6 +495,7 @@ async function guardarFicha(aunqueRepetido) {
     return;
   }
   if (r.error) {
+    F.intento = true;
     F.errCodigo = r.errorCodigo || null; F.errNombre = r.errorNombre || null; F.errUbic = r.errorUbicacion || null;
     aviso(r.error); render(); return;
   }

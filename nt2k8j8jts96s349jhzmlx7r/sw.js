@@ -1,5 +1,5 @@
-// Guarda la app en el teléfono para que abra sin internet. Cambiar VERSION al publicar una versión nueva.
-const VERSION = 'w2';
+﻿// Guarda la app en el teléfono para que abra sin internet. Cambiar VERSION al publicar una versión nueva.
+const VERSION = 'w3';
 // w2 (10/12/2026): el mapa que se ve con internet queda guardado para verlo sin conexión (no se descarga nada por adelantado).
 // shortcut: la caché de teselas no tiene tope ni caducidad; si el teléfono se queda sin espacio, poner un tope.
 const TESELAS = 'teselas';
