@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w2';
+const VERSION = 'w5';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -294,7 +294,6 @@ function campoHtml(et, b, valor, o) {
 
 // ---------------------------------------------------------------- Visita (VisitaScreen)
 
-const MOTIVOS_NO = ['Cerrado', 'No estaba el dueño', 'No dio tiempo', 'Otro'];
 function pVisita(partes) {
   const [, codigo, rutaId, fecha, tipoVisita] = partes;
   const local = localDe(codigo);
@@ -306,7 +305,8 @@ function pVisita(partes) {
     const seg = Lg.esSeguimiento(clase, local, anterior);
     VS = {
       clave: location.hash, anterior, clase, seg, local0: local, codigo: local.codigo, rutaId, fecha, tipoVisita: tipoVisita || '',
-      hecha: anterior ? anterior.hecha : true, motivoNo: anterior ? anterior.motivoNo : '',
+      modo: !anterior ? 'visitado' : Lg.MOTIVOS_CERRADO.includes(anterior.motivoNo) ? 'cerrado' : anterior.hecha ? 'visitado' : 'nofue',
+      motivoNo: anterior ? anterior.motivoNo : '',
       marcadas: anterior ? Object.fromEntries(anterior.senales.map(([k, s]) => [k, s.slice()])) : {},
       precios: anterior ? Object.fromEntries(anterior.precios) : {}, llenos: anterior ? anterior.llenos : '', vacios: anterior ? anterior.vacios : '',
       co2: anterior && anterior.co2.length ? anterior.co2.slice() : [''], obs: anterior ? anterior.observaciones : '',
@@ -320,12 +320,16 @@ function pVisita(partes) {
   const estadoFinal = pro && !V.tocado ? Lg.estadoPropuesto(Lg.pasa(c.variables, Object.entries(V.marcadas), c.umbral), estados) : V.estado;
   let h = '<div class="suave">' + esc(unir([V.tipoVisita, local.estado, local.municipio], ' · ')) + '</div>';
   h += '<div class="tarjeta" style="margin-top:8px"><b>Recordatorios</b>' + recCont(local.codigo, true, false) + '</div>';
-  h += '<div class="seg"><button class="' + (V.hecha ? 'sel' : '') + '" data-a="hecha" data-v="1">Visitado</button><button class="' + (!V.hecha ? 'sel' : '') + '" data-a="hecha" data-v="0">No se pudo visitar</button></div>';
+  h += '<div class="seg">' + [['visitado', 'Visitado'], ['cerrado', 'Cerrado'], ['nofue', 'No pude ir']].map(([m, t]) =>
+    '<button class="' + (V.modo === m ? 'sel' : '') + '" data-a="modo" data-v="' + m + '">' + t + '</button>').join('') + '</div>';
   const estadoProceso = lista => selectHtml('Estado', 'v.estado', estadoFinal, lista, { re: true }) +
-    (estadoFinal !== '' && Lg.permiteProceso(c, estadoFinal) ? selectHtml('Proceso', 'v.proceso', V.proceso === '' ? (procesos[0] || '') : V.proceso, procesos) : '');
+    (estadoFinal !== '' && Lg.permiteProceso(c, estadoFinal) ? selectHtml('Proceso', 'v.proceso', V.proceso === '' ? (procesos[0] || '') : V.proceso, procesos, { re: true }) : '');
   const obs = campoHtml('Observaciones', 'v.obs', V.obs, { multi: true, lineas: 2 });
-  if (!V.hecha) {
-    h += '<h3>¿Por qué?</h3><div class="chips" style="flex-wrap:wrap">' + MOTIVOS_NO.map(m => '<button class="chip' + (V.motivoNo === m ? ' sel' : '') + '" data-a="motivo" data-m="' + esc(m) + '">' + esc(m) + '</button>').join('') + '</div>' + obs;
+  if (V.modo !== 'visitado') {
+    const cerr = V.modo === 'cerrado';
+    h += '<h3>' + (cerr ? '¿Cómo estaba?' : '¿Por qué no pudiste ir?') + '</h3>' +
+      (cerr ? '<div class="suave">Cuenta como visita. Cerrado o sin el dueño: revisita (si no estaba visitado). Cerrado definitivamente: no cumple.</div>' : '') +
+      '<div class="chips" style="flex-wrap:wrap">' + (cerr ? Lg.MOTIVOS_CERRADO : Lg.MOTIVOS_NO_FUE).map(m => '<button class="chip' + (V.motivoNo === m ? ' sel' : '') + '" data-a="motivo" data-m="' + esc(m) + '">' + esc(m) + '</button>').join('') + '</div>' + obs;
   } else if (V.clase === Lg.CLASE_VENTAS) {
     h += '<h2>Precios en el local</h2><div class="suave">Anota el precio de venta de lo que vende. Lo que no vende, déjalo vacío.</div>';
     c.formatos.forEach((f, i) => {
@@ -338,9 +342,9 @@ function pVisita(partes) {
       h += '<div class="fila">' + '<div style="flex:1">' + campoHtml('Balón ' + (i + 1) + ' (bar)', 'co.' + i, x, { modo: 'decimal' }) + '</div>' +
         (V.co2.length > 1 ? '<button class="icono" data-a="co2Quitar" data-i="' + i + '" aria-label="Quitar el balón ' + (i + 1) + '" style="margin-top:18px">✕</button>' : '') + '</div>';
     });
-    h += '<button class="texto" data-a="co2Mas">+ Otro balón</button>' + estadoProceso(Lg.estadosComercial(estados, local.estado)) + obs;
+    h += '<button class="texto" data-a="co2Mas">+ Otro balón</button>' + estadoProceso(Lg.estadosComercial(estados, local.estado, V.proceso)) + obs;
   } else if (V.seg) {
-    h += '<div class="suave">Cliente en proceso: visita de seguimiento, sin checklist. Cambia el estado solo si cambió.</div>' + estadoProceso(Lg.estadosComercial(estados, local.estado)) + obs;
+    h += '<div class="suave">Cliente en proceso: visita de seguimiento, sin checklist. Cambia el estado solo si cambió.</div>' + estadoProceso(Lg.estadosComercial(estados, local.estado, V.proceso)) + obs;
   } else {
     h += checklistHtml(V, c, estados, procesos) + obs;
   }
@@ -373,7 +377,7 @@ async function guardarVisita() {
   const V = VS, local = localDe(V.codigo), c = cat();
   const r = Lg.visitaAGuardar({
     local, anterior: V.anterior, fecha: V.fecha, rutaId: V.rutaId, tipoVisita: V.tipoVisita, cat: c, estados: estadosOp(), procesos: procesosOp(),
-    hecha: V.hecha, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios,
+    modo: V.modo, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios,
     co2: V.co2, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
   });
   if (r.error) { aviso(r.error); return; }
@@ -423,7 +427,7 @@ function pFicha(id) {
   h += '<div class="suave' + (F.errUbic ? ' error' : '') + '" id="errUbic">' + esc(F.errUbic || 'Puedes pegar «latitud, longitud» de Google Maps en Latitud') + '</div>';
   h += campoHtml(et('direccion'), 'f.direccion', l.direccion, { multi: true, lineas: 2, error: err('direccion') });
   h += '<label class="campo' + (err('municipio') ? ' mal' : '') + '">' + esc(et('municipio')) + '<input type="text" list="dlMun" data-b="f.municipio" value="' + esc(l.municipio) + '">' + (err('municipio') ? '<div class="ayuda">' + esc(err('municipio')) + '</div>' : '') + '</label><datalist id="dlMun">' + c.municipios.map(m => '<option value="' + esc(m) + '">').join('') + '</datalist>';
-  if (editando) h += selectHtml('Estado', 'f.estado', l.estado, Lg.estadosComercial(estados, l.estado), { re: true });
+  if (editando) h += selectHtml('Estado', 'f.estado', l.estado, Lg.estadosComercial(estados, F.original.estado, l.proceso), { re: true });
   else {
     const hacer = F.prosp ? REPETIR_PROSP : HACER_PROSP;
     h += selectHtml('Estado', 'f.estado', l.estado, ['', hacer].concat(estadosNuevo), { re: true });
@@ -431,7 +435,7 @@ function pFicha(id) {
       Object.values(F.prosp.marcadas).reduce((a, s) => a + s.length, 0) + ' señales. Se guarda como su primera visita.</span><button class="texto" data-a="abrirProsp">Ver</button></div>'
       : '<div class="suave">Elige «Hacer prospección» para puntuar el local: el estado se pone según la puntuación.</div>';
   }
-  h += selectHtml('Proceso', 'f.proceso', l.proceso, ['', ...procesos], { dis: !Lg.permiteProceso(c, l.estado) });
+  h += selectHtml('Proceso', 'f.proceso', l.proceso, ['', ...procesos], { dis: !Lg.permiteProceso(c, l.estado), re: true });
   if (['2', '3'].includes(Lg.prefijo(l.estado))) h += '<label class="casilla"><input type="checkbox" data-b="f.listoApp" data-re="1"' + (l.listoApp === '1' ? ' checked' : '') + '><span>Listo para inspección técnica</span></label>';
   h += campoHtml('Observaciones', 'f.observaciones', l.observaciones, { multi: true, lineas: 4 });
   h += '<h3>Cliente VIP</h3><label class="casilla"><input type="checkbox" data-b="f.vipApp" data-re="1"' + (l.vipApp === '1' ? ' checked' : '') + (Lg.vipBloqueado(F.delBd) && l.vipApp === '1' ? ' disabled' : '') + '><span>Cliente VIP (solicitud a CCSA)</span></label>';
@@ -633,44 +637,63 @@ function preguntarEnviado(titulo, texto, si) {
 
 // ---------------------------------------------------------------- Mapa (MapaScreen)
 
+// 13/12/2026: «Toda la semana» (#mapa/semana/<día>) dibuja juntas las rutas del paquete de lunes a domingo, un color por día.
+const COLOR_DIA = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#6D4C41'];
+const colorDia = f => COLOR_DIA[Lg.diaSemana(f) - 1];
+function rutasMapa(dia, semana) {
+  const l1 = Lg.lunes(dia), l7 = Lg.sumarDias(l1, 6);
+  return Lg.rutas(E).filter(r => semana ? r.fecha >= l1 && r.fecha <= l7 : r.fecha === dia);
+}
 function pMapa(partes) {
-  const dia = partes[1] === 'ruta' ? partes[2] : null;
+  const semana = partes[1] === 'semana', dia = partes[1] === 'ruta' || semana ? partes[2] : null;
   const estados = estadosOp(), todos = Lg.locales(E);
   let cuerpo, tit, sub = '';
   if (dia) {
-    tit = 'Ruta del ' + Lg.nombreDia(dia).toLowerCase() + ' ' + ddmm(dia);
-    cuerpo = '<div class="mapa-caja"><div id="mapa"></div><div class="leyenda"><i style="background:#546E7A"></i>Pendiente &nbsp;<i style="background:#2E7D32"></i>Visitado &nbsp;<i style="background:#C62828"></i>No visitado</div></div>';
+    const dias = [...new Set(rutasMapa(dia, true).map(r => r.fecha))].sort();
+    const boton = dias.length > 1 ? '<div style="margin-top:6px"><button data-a="' + (semana ? 'mapaRutaDia' : 'mapaSemana') + '" data-d="' + esc(dia) + '">' + (semana ? 'Solo el ' + Lg.nombreDia(dia).toLowerCase() : 'Toda la semana (' + dias.length + ' días)') + '</button></div>' : '';
+    if (semana) {
+      tit = 'Semana del ' + ddmm(Lg.lunes(dia));
+      const rs = rutasMapa(dia, true);
+      cuerpo = '<div class="mapa-caja"><div id="mapa"></div><div class="leyenda">' + dias.map(f => '<div><i style="background:' + colorDia(f) + '"></i>' + esc(Lg.nombreDia(f).slice(0, 3) + ' ' + ddmm(f) + ' (' + rs.filter(r => r.fecha === f).length + ')') + '</div>').join('') + boton + '</div></div>';
+    } else {
+      tit = 'Ruta del ' + Lg.nombreDia(dia).toLowerCase() + ' ' + ddmm(dia);
+      cuerpo = '<div class="mapa-caja"><div id="mapa"></div><div class="leyenda"><i style="background:#546E7A"></i>Pendiente &nbsp;<i style="background:#2E7D32"></i>Visitado &nbsp;<i style="background:#C62828"></i>No visitado' + boton + '</div></div>';
+    }
   } else {
     const vis = filtrarClientes(todos).filter(l => punto(l));
     tit = 'Mapa de clientes'; sub = vis.length + ' con ubicación';
     const cuentas = new Map(); vis.forEach(l => cuentas.set(l.estado, (cuentas.get(l.estado) || 0) + 1));
     cuerpo = '<div class="mapa-caja"><div id="mapa"></div><div class="leyenda">' + [...cuentas].map(([e, n]) => '<div><i style="background:' + colorEstado(e, estados) + '"></i>' + esc((e || '(sin estado)') + ' (' + n + ')') + '</div>').join('') + '</div></div>';
   }
-  return { cab: cabecera(tit, sub, '<button class="icono" data-a="miUbic" aria-label="Mi ubicación">Mi ubicación</button>', true), cuerpo, nav: null, mapa: true, despues: () => dibujarMapa(dia, estados, todos) };
+  return { cab: cabecera(tit, sub, '<button class="icono" data-a="miUbic" aria-label="Mi ubicación">Mi ubicación</button>', true), cuerpo, nav: null, mapa: true, despues: () => dibujarMapa(dia, estados, todos, semana) };
 }
-function dibujarMapa(dia, estados, todos) {
+function dibujarMapa(dia, estados, todos, semana) {
   if (typeof L === 'undefined') { $('#mapa').innerHTML = '<div class="vacio">No se pudo cargar el mapa.</div>'; return; }
   const m = mapaObj = L.map('mapa', { zoomControl: true }).setView([23.1136, -82.3666], 12);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' }).addTo(m);
+  // En el PC (localhost) OSM devuelve «Access blocked»: se usan las teselas de D:\PEVISA\Mapa\tiles (config «teselas-local», zoom 8–16).
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) L.tileLayer('http://' + location.hostname + ':8772/{z}/{x}/{y}.jpg', { minZoom: 8, maxZoom: 16, attribution: '© OpenStreetMap' }).addTo(m);
+  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' }).addTo(m);
   const pts = [];
   const tarjeta = (l, extra) => '<b>' + esc(l.codigo + ' · ' + l.nombre) + '</b><br>' + esc(unir([l.estado, l.proceso], ' • ')) + '<br>' + (extra || '') +
     '<button data-a="abrirFicha" data-id="' + l.id + '">Ficha</button>' + extra2(l) + '<a class="boton" style="min-height:36px;padding:0 12px;font-size:14px" href="' + urlLlegar(punto(l)) + '">Cómo llegar</a>';
   let extra2 = l => '<button data-a="abrirVisita" data-c="' + esc(l.codigo) + '" data-r="" data-f="' + hoy() + '" data-t="Fuera de ruta">Visita</button>';
   if (dia) {
     const hechas = Lg.visitas(E, { desde: Lg.sumarDias(hoy(), -14) });
-    const rutas = Lg.rutas(E).filter(r => r.fecha === dia);
+    const rutas = rutasMapa(dia, semana);
     const porRuta = new Map();
     rutas.forEach(v => {
       const l = localDe(v.codigo), p = l && punto(l); if (!p) return;
-      const r = resultadoRuta(hechas, v), color = !r ? '#546E7A' : r.hecha ? '#2E7D32' : '#C62828';
+      const r = resultadoRuta(hechas, v), color = semana ? colorDia(v.fecha) : !r ? '#546E7A' : r.hecha ? '#2E7D32' : '#C62828';
       const ic = L.divIcon({ className: '', html: '<div class="punto-num" style="background:' + color + '">' + v.orden + '</div>', iconSize: [30, 30], iconAnchor: [15, 15] });
       const mk = L.marker(p, { icon: ic }).addTo(m);
       extra2 = ll => '<button data-a="abrirVisita" data-c="' + esc(v.codigo) + '" data-r="' + esc(v.rutaId) + '" data-f="' + v.fecha + '" data-t="' + esc(v.tipoVisita) + '">Visita</button>';
-      mk.bindPopup(tarjeta(l, esc(dosPuntos(v.tipoVisita, v.motivo)) + '<br>'));
-      if (!porRuta.has(v.rutaId)) porRuta.set(v.rutaId, []);
-      porRuta.get(v.rutaId).push(p); pts.push(p);
+      const estadoV = !r ? 'pendiente' : r.hecha ? '✓ visitado' : '✗ no se pudo visitar';
+      mk.bindPopup(tarjeta(l, (semana ? esc(Lg.nombreDia(v.fecha) + ' · n.º ' + v.orden + ': ' + estadoV) + '<br>' : '') + esc(dosPuntos(v.tipoVisita, v.motivo)) + '<br>'));
+      const k = v.fecha + '|' + v.rutaId;
+      if (!porRuta.has(k)) porRuta.set(k, []);
+      porRuta.get(k).push(p); pts.push(p);
     });
-    [...porRuta].forEach(([id, ps], i) => L.polyline(ps, { color: PALETA[i % PALETA.length], weight: 3, opacity: .7 }).addTo(m));
+    [...porRuta].forEach(([k, ps], i) => L.polyline(ps, { color: semana ? colorDia(k.split('|')[0]) : PALETA[i % PALETA.length], weight: 3, opacity: .7 }).addTo(m));
   } else {
     filtrarClientes(todos).forEach(l => {
       const p = punto(l); if (!p) return;
@@ -696,6 +719,8 @@ const ACC = {
   irEnvios() { ir('#envios'); },
   dia(d) { diaSel = d.d; render(); },
   mapaRuta() { ir('#mapa/ruta/' + diaSel); },
+  mapaSemana(d) { ir('#mapa/semana/' + d.d); },
+  mapaRutaDia(d) { ir('#mapa/ruta/' + d.d); },
   mapaClientes() { ir('#mapa'); },
   sinUbic() { aviso('Este cliente no tiene ubicación'); },
   abrirVisita(d) { ir('#visita/' + [d.c, d.r || '', d.f, d.t || ''].map(encodeURIComponent).join('/')); },
@@ -706,7 +731,7 @@ const ACC = {
   filtroClase(d) { FL.clase = d.v === '' ? null : FL.clase === d.v ? null : d.v; render(); },
   filtroFecha(d) { FL.fecha = d.v; render(); },
   // visita
-  hecha(d) { VS.hecha = d.v === '1'; render(); },
+  modo(d) { VS.modo = d.v; render(); },
   motivo(d) { VS.motivoNo = d.m; render(); },
   co2Mas() { VS.co2.push(''); render(); },
   co2Quitar(d) { VS.co2.splice(Number(d.i), 1); render(); },

@@ -1,5 +1,7 @@
 ﻿// Guarda la app en el teléfono para que abra sin internet. Cambiar VERSION al publicar una versión nueva.
-const VERSION = 'w3';
+const VERSION = 'w5';
+// w5 (21/12/2026): visitas «Cerrado» cuentan como visita; estado 2 solo con proceso Completado.
+// w4 (18/12/2026): en localhost el mapa usa las teselas locales (OSM bloquea localhost).
 // w2 (10/12/2026): el mapa que se ve con internet queda guardado para verlo sin conexión (no se descarga nada por adelantado).
 // shortcut: la caché de teselas no tiene tope ni caducidad; si el teléfono se queda sin espacio, poner un tope.
 const TESELAS = 'teselas';
@@ -9,7 +11,7 @@ const ARCHIVOS = ['./', 'index.html', 'estilo.css', 'logica.js', 'datos.js', 'ap
 
 // Sin skipWaiting automático: la app avisa «Hay una versión nueva · Actualizar» y manda 'saltar' al tocarlo.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))));  // reload: sin la caché HTTP, que daba archivos viejos
 });
 
 self.addEventListener('message', e => { if (e.data === 'saltar') self.skipWaiting(); });

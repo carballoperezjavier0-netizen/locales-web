@@ -242,7 +242,22 @@
         return orden.map(p => todos.find(t => prefijo(t) === p)).filter(x => x !== undefined);
     }
     /** Catalogo.estadosComercial */
-    function estadosComercial(todos, actual) { return todos.filter(t => t === actual || prefijo(t) !== '1.5'); }
+    function estadosComercial(todos, actual, proceso) { return todos.filter(t => t === actual || (prefijo(t) !== '1.5' && !esperaSinProceso(t, actual, proceso || ''))); }
+    /** 21/12/2026 (Modelo.kt): «2_CONTRATADO EN ESPERA» solo con el proceso legal completado (o si ya lo está). */
+    function procesoCompletado(p) { return trimKt(p).toLowerCase() === 'completado'; }
+    function esperaSinProceso(estado, actual, proceso) { return prefijo(estado) === '2' && prefijo(actual) !== '2' && !procesoCompletado(proceso); }
+    const AVISO_ESPERA = 'Contratado en espera solo con el proceso legal Completado';
+    /** 21/12/2026 (Modelo.kt): fue y estaba cerrado = visita hecha; no visitado = no pudo ir. */
+    const MOTIVOS_CERRADO = ['Cerrado', 'No estaba el dueño', 'Cerrado definitivamente'];
+    const CERRADO_DEFINITIVO = 'Cerrado definitivamente';
+    const MOTIVOS_NO_FUE = ['No dio tiempo', 'Otro'];
+    function estadoCerrado(motivo, actual, todos) {
+        const a = prefijo(actual);
+        if (!MOTIVOS_CERRADO.includes(motivo) || ['1', '1.5', '5', '9'].includes(a)) return '';
+        const p = motivo === CERRADO_DEFINITIVO ? '7' : (a === '8' || a === '') ? '3.5' : null;
+        if (p === null) return '';
+        return todos.find(t => prefijo(t) === p) || '';
+    }
     /** Catalogo.estadoPropuesto */
     function estadoPropuesto(pasa, todos) { const t = todos.find(x => prefijo(x) === (pasa ? '3' : '3.5')); return t === undefined ? '' : t; }
     /** FormatoVenta.clave / .texto */
@@ -1138,13 +1153,35 @@
         const marcadas = aMapa(d.marcadas);
         const puntos = total(cat.variables, marcadas);
         const pasaV = pasa(cat.variables, marcadas, cat.umbral);
-        if (!d.hecha && esBlanco(d.motivoNo)) return { error: 'Elige por qué no se pudo visitar' };
+        // 21/12/2026: modo 'visitado' | 'cerrado' | 'nofue' (sin modo, el de antes con hecha)
+        const modo = d.modo || (d.hecha ? 'visitado' : MOTIVOS_CERRADO.includes(d.motivoNo) ? 'cerrado' : 'nofue');
+        if (modo !== 'visitado') {
+            const motivos = modo === 'cerrado' ? MOTIVOS_CERRADO : MOTIVOS_NO_FUE;
+            if (!motivos.includes(d.motivoNo)) return { error: modo === 'cerrado' ? 'Elige cómo estaba cerrado' : 'Elige por qué no pudiste ir' };
+        }
+        if (modo === 'cerrado') {
+            const o = trimKt(d.obs);
+            const est = estadoCerrado(d.motivoNo, d.local.estado, d.estados);
+            const obsC = d.motivoNo === CERRADO_DEFINITIVO && !o.toLowerCase().includes(CERRADO_DEFINITIVO.toLowerCase())
+                ? CERRADO_DEFINITIVO + (esBlanco(o) ? '' : ': ' + o) : o;
+            const visita = nuevaVisita({
+                id: d.anterior ? d.anterior.id : 0, fecha: d.fecha, rutaId: d.rutaId, codigo: d.local.codigo, tipoVisita: d.tipoVisita,
+                clase: cl, hecha: true, motivoNo: d.motivoNo, estado: est, proceso: '', observaciones: obsC, enviada: false,
+            });
+            const local = Object.assign({}, d.local, {
+                estado: siBlanco(est, d.local.estado), proceso: esBlanco(est) ? d.local.proceso : '',
+                observaciones: siBlanco(obsC, d.local.observaciones), ultimaVisita: fechaTexto(d.fecha),
+            });
+            return { visita, local };
+        }
+        d = Object.assign({}, d, { hecha: modo === 'visitado' });
         const prosp = cl === CLASE_PROSPECCION && !seg;
         const estadoFinal = prosp && !d.estadoTocado ? estadoPropuesto(pasaV, d.estados) : d.estado;
         const est = d.hecha ? estadoFinal : '';
         if (d.hecha && cl === CLASE_PROSPECCION && esBlanco(est)) return { error: 'Elige el estado del cliente' };
         if (d.hecha && prosp && prefijo(est) === '3' && !pasaV) return { error: 'Con esta puntuación no puede pasar a en proceso' };
         const pro = d.hecha && !esBlanco(est) && permiteProceso(cat, est) ? siBlanco(d.proceso, d.procesos.length ? d.procesos[0] : '') : '';
+        if (d.hecha && esperaSinProceso(est, d.local.estado, d.proceso)) return { error: AVISO_ESPERA };
         const ventas = d.hecha && cl === CLASE_VENTAS;
         const obs = trimKt(d.obs);
         const visita = nuevaVisita({
@@ -1203,6 +1240,7 @@
         if (codigo.length < 2) error = 'Escribe el ID';
         else { const u = codigoUsadoPor(d.estado, codigo, l.id); if (u !== null) error = 'El ID ' + codigo + ' ya lo tiene «' + u + '»'; }
         if (cat.estados.length && permiteProceso(cat, l.estado) && esBlanco(l.proceso)) return { error: 'El estado ' + l.estado + ' lleva paso de contratación: elige el Proceso' };
+        if (esperaSinProceso(l.estado, original.estado, l.proceso)) return { error: AVISO_ESPERA };
         const falta = faltan(l, cat);
         if (error || esBlanco(l.nombre) || validarCoordenadas(lat, lon) || falta.length) {
             return { error: falta.length ? 'Faltan: ' + falta.map(k => CAMPOS_OBLIGATORIOS[k]).join(', ') : 'Revisa los campos marcados en rojo', faltan: falta, errorCodigo: error, errorNombre: esBlanco(l.nombre) ? 'Escribe el nombre del local' : null, errorUbicacion: validarCoordenadas(lat, lon) };
@@ -1242,7 +1280,8 @@
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación
         FORMATOS_INICIALES, VARIABLES_INICIALES, RECORDATORIOS_AUTO, ESTADOS, PROCESOS, catalogoInicial, prefijo, puedePedir,
-        llevaProceso, CAMPOS_OBLIGATORIOS, obligatorios, faltan, estadosProspeccion, estadosComercial, estadoPropuesto, claveFormato, textoFormato, nota, total, eliminada, pasa,
+        llevaProceso, CAMPOS_OBLIGATORIOS, obligatorios, faltan, estadosProspeccion, estadosComercial, estadoPropuesto, procesoCompletado, esperaSinProceso, AVISO_ESPERA,
+        MOTIVOS_CERRADO, CERRADO_DEFINITIVO, MOTIVOS_NO_FUE, estadoCerrado, claveFormato, textoFormato, nota, total, eliminada, pasa,
         // modelo
         CLASE_VENTAS, CLASE_PROSPECCION, nuevoLocal, nuevaVisita, listo, coincide, contactoCompleto, esVentas, clase, permiteProceso,
         vipActivo, vipBloqueado, vipTexto, vipError, conVipDelTelefono, vipTrasEnvio, recordatoriosAuto, equiposAGuardar, franja,
