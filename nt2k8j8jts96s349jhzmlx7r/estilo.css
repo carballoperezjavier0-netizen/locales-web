@@ -99,3 +99,10 @@ input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--p); flex: 
 .liga-sem { display: flex; gap: 4px; margin-top: 8px; } .liga-sem > div { flex: 1; min-width: 0; text-align: center; } .liga-sem small { display: block; font-size: 12px; color: var(--suave); } .liga-sem .lg { padding: 2px 4px; }
 .liga-corte { border-top: 2px solid #0072B2; color: #0072B2; font-size: 13px; font-weight: 600; padding: 4px 2px 8px; }
 .liga-nota { font-size: 13px; }
+
+/* Ficha de desempeño (r165) */
+.des-liga { margin: 0 0 8px; font-size: 14px; }
+.des-datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; } .des-datos b { display: block; font-size: 17px; line-height: 1.2; } .des-datos small { display: block; font-size: 12px; color: var(--suave); }
+.des-graf { display: block; width: 100%; margin-top: 6px; } .des-graf text { font-size: 10.5px; fill: var(--suave); } .des-graf path { fill: none; stroke-linejoin: round; }
+.des-graf .eje { stroke: var(--var); } .des-graf .obj { stroke: var(--suave); stroke-dasharray: 5 4; } .des-graf .sel { stroke: var(--suave); }
+.des-graf .med { stroke: var(--borde); stroke-width: 1.5; } .des-graf .pmed { fill: var(--borde); } .des-graf .mio { stroke: #0072B2; stroke-width: 2.5; } .des-graf .pmio { fill: #0072B2; } .des-graf .phueco { fill: #fff; stroke: #0072B2; stroke-width: 1.5; }

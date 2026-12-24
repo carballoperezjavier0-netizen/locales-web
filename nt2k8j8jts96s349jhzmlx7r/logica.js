@@ -715,7 +715,22 @@
             const l = localPorCodigo(e, x.id);
             return Object.assign({}, x, { codigo: x.id, id: l ? l.id : null, nombre: l ? l.nombre : '' });
         });
-        return { desde: g.desde, hasta: g.hasta, semanas: g.semanas || [], toneles: filas(g.toneles), general: filas(g.general) };
+        return { desde: g.desde, hasta: g.hasta, semanas: g.semanas || [], toneles: filas(g.toneles), general: filas(g.general), fichas: fichasDe(g.fichas) };
+    }
+    /** Fichas de desempeño de los clientes (Fichas.leer, r165): vienen calculadas en la liga; null si el paquete es anterior. */
+    function fichasDe(o) {
+        if (!o || !(o.clientes || []).length) return null;
+        const series = x => ['sTon', 'sPet', 'sPor', 'sTot'].map(k => (x || {})[k] || []);
+        return { semanas: o.semanas || [], dias: o.dias || [], objetivo: o.objetivo === undefined ? 2 : o.objetivo, mediana: series(o.mediana),
+            clientes: new Map(o.clientes.map(c => [c.id, { datos: c, largo: c.largo || [], series: series(c) }])) };
+    }
+    /** Fichas.aMedias */
+    function fichaAMedias(f, c, serie, j) { return serie === 0 ? c.largo.includes(j) : (f.dias[j] === undefined ? 7 : f.dias[j]) < 7; }
+    /** Fichas.escala: [tope, paso] */
+    function escalaFicha(max) {
+        if (max <= 0) return [1, 0.5];
+        const p = Math.pow(10, Math.floor(Math.log10(max / 4))), paso = [1, 2, 5, 10].find(x => max / 4 <= x * p + 1e-9) * p;
+        return [Math.ceil(max / paso - 1e-9) * paso, paso];
     }
     /** ¿Consume 2 toneles al día o más? (bloque de arriba de la liga general) */
     function ligaArriba(x) { return Number(x.toneles.replace(',', '.')) >= 2; }
@@ -1337,7 +1352,7 @@
 
     return {
         // texto y números como Kotlin/Java
-        ligaDe, ligaArriba, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
+        ligaDe, ligaArriba, fichaAMedias, escalaFicha, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
         // fechas
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación

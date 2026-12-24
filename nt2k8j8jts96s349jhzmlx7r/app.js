@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w6';
+const VERSION = 'w7';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -92,7 +92,7 @@ function render() {
   let p;
   try {
     p = r === 'ruta' ? pRuta() : r === 'clientes' ? pClientes() : r === 'especiales' ? pEspeciales() : r === 'envios' ? pEnvios()
-      : r === 'ficha' ? pFicha(partes[1]) : r === 'visita' ? pVisita(partes) : r === 'mapa' ? pMapa(partes) : r === 'liga' ? pLiga() : pRuta();
+      : r === 'ficha' ? pFicha(partes[1]) : r === 'visita' ? pVisita(partes) : r === 'mapa' ? pMapa(partes) : r === 'liga' ? pLiga() : r === 'desempeno' ? pDesempeno(partes[1]) : pRuta();
   } catch (e) { console.error(e); p = { cab: cabecera('Locales'), cuerpo: '<div class="vacio">Algo falló al abrir esta pantalla: ' + esc(e.message) + '</div>', nav: 'ruta' }; }
   $('#cab').innerHTML = p.cab;
   main.innerHTML = p.cuerpo;
@@ -230,14 +230,14 @@ function pClientes() {
 // ---------------------------------------------------------------- Liga de clientes (LigaScreen.kt)
 
 const LIGA_CAT = ['Platino', 'Oro', 'Plata', 'Bronce', 'Latón', 'Crítico'];
-const LG = { cual: 'toneles', cat: null };   // cat: 0-5, -1 sin medir, null todas
+const LG = { cual: 'toneles', cat: null, y: 0, sel: {} };   // cat: 0-5, -1 sin medir, null todas; y: dónde iba la lista; sel: semana tocada por gráfica
+const nomCat = i => i < 0 ? 'Sin medir' : LIGA_CAT[i];
+const pastilla = (i, t) => '<span class="lg lg' + (i < 0 ? 'n' : i) + '">' + esc(t) + '</span>';
 function pLiga() {
   const g = Lg.ligaDe(E), gen = LG.cual === 'general';
   const cab = sub => cabecera('Liga de clientes', sub, '', true);
   if (!g) return { cab: cab(comercial()), cuerpo: '<div class="vacio">Todavía no hay liga.\nViene en el paquete de la herramienta: carga uno nuevo en «Envíos».</div>' };
   const todas = gen ? g.general : g.toneles, vis = todas.filter(x => LG.cat === null || x.cat === LG.cat);
-  const nomCat = i => i < 0 ? 'Sin medir' : LIGA_CAT[i];
-  const pastilla = (i, t) => '<span class="lg lg' + (i < 0 ? 'n' : i) + '">' + esc(t) + '</span>';
   let h = '<div class="seg"><button data-a="ligaCual" data-v="toneles"' + (gen ? '' : ' class="sel"') + '>Toneles</button><button data-a="ligaCual" data-v="general"' + (gen ? ' class="sel"' : '') + '>General</button></div>';
   if (!todas.length) return { cab: cab(comercial()), cuerpo: h + '<div class="vacio">No tienes clientes en esta liga.</div>' };
   h += '<div class="chips">' + [0, 1, 2, 3, 4, 5, -1].map(i => [i, todas.filter(x => x.cat === i).length]).filter(([i, n]) => n || LG.cat === i)
@@ -246,15 +246,55 @@ function pLiga() {
     if (gen && LG.cat === null && i && x.pos && Lg.ligaArriba(vis[i - 1]) && !Lg.ligaArriba(x)) h += '<div class="liga-corte">Menos de 2 toneles al día</div>';
     const ton = x.instalado || x.toneles ? 'toneles al día: ' + (x.toneles || 'sin medir') : 'no instalado';
     const dato = !x.valor ? 'Sin medir' : gen ? x.valor + ' HL al día · ' + ton : x.valor + ' toneles al día';
-    h += '<div class="tarjeta' + (x.id === null ? '' : ' pulsable" data-a="abrirFicha" data-id="' + x.id) + '"><div class="fila"><b class="liga-pos">' + (x.pos || '—') + '</b><div class="col">' +
+    h += '<div class="tarjeta' + (g.fichas && g.fichas.clientes.has(x.codigo) ? ' pulsable" data-a="desempeno" data-c="' + esc(x.codigo) : x.id === null ? '' : ' pulsable" data-a="abrirFicha" data-id="' + x.id) + '"><div class="fila"><b class="liga-pos">' + (x.pos || '—') + '</b><div class="col">' +
       '<div class="t">' + esc(x.nombre || x.codigo) + '</div><div class="s">' + esc(dato) + '</div></div>' + pastilla(x.cat, nomCat(x.cat)) + '</div>' +
       (g.semanas.length ? '<div class="liga-sem">' + g.semanas.map((s, j) => '<div><small>' + esc(s) + '</small>' + (x.sem[j] ? pastilla(x.semCat[j], x.sem[j]) : '—') + '</div>').join('') + '</div>' : '') + '</div>';
   });
   h += '<p class="suave liga-nota">' + (gen
     ? 'Todo lo comprado, en hectolitros (HL) al día: toneles, pomos y portafolio. Primero van los que consumen 2 toneles al día o más (Oro como mínimo); el resto llega como mucho a Plata.'
     : 'Consumo de toneles al día. Platino desde 5, Oro desde 2, Plata desde 1,5, Bronce desde 1, Latón desde 0,5; por debajo, Crítico.') +
-    ' Sin medir: aún sin dos recogidas de vacíos. Abajo de cada cliente, sus últimas semanas terminadas (día del lunes).</p>';
-  return { cab: cab(unir([comercial(), 'del ' + g.desde + ' al ' + g.hasta], ' · ')), cuerpo: h };
+    ' Sin medir: aún sin dos recogidas de vacíos. Abajo de cada cliente, sus últimas semanas terminadas (día del lunes).' + (g.fichas ? ' Toca un cliente para ver su ficha de desempeño.' : '') + '</p>';
+  return { cab: cab(unir([comercial(), 'del ' + g.desde + ' al ' + g.hasta], ' · ')), cuerpo: h, despues: () => { if (LG.y) { $('#cuerpo').scrollTop = LG.y; LG.y = 0; } } };
+}
+
+// Ficha de desempeño del cliente (FichaDesempeno.kt): viene calculada en el paquete; aquí solo se pinta.
+function pDesempeno(codigo) {
+  const g = Lg.ligaDe(E), f = g && g.fichas, c = f && f.clientes.get(codigo), gen = LG.cual === 'general';
+  if (!c) return { cab: cabecera('Ficha de desempeño', '', '', true), cuerpo: '<div class="vacio">El último paquete no trae la ficha de este cliente.</div>' };
+  const x = (gen ? g.general : g.toneles).find(y => y.codigo === codigo), l = Lg.localPorCodigo(E, codigo), d = c.datos;
+  const corta = s => s.length === 10 ? s.slice(0, 6) + s.slice(8) : s;
+  const datos = [['Consumo medio', d.medio, 'toneles al día'], ['Consumo actual', d.actual, 'última foto'], ['Comprados', d.comprados, d.devueltos + ' devueltos'], ['Piso real', d.piso, 'toneles'],
+    ['Cobertura', d.cobertura, 'días'], ['Último pedido', corta(d.ultimo), d.dias === '' ? 'ninguno' : 'hace ' + d.dias + ' días'], ['PET', d.pet, 'HL'], ['Portafolio', d.por, 'HL'], ['Total', d.total, 'HL con toneles']];
+  const h = (x ? '<p class="des-liga">' + pastilla(x.cat, nomCat(x.cat)) + ' ' + (x.pos ? x.pos + '.º en tu liga ' + (gen ? 'general' : 'de toneles') + ' · ' + esc(x.valor) + (gen ? ' HL' : ' toneles') + ' al día' : 'Aún sin posición en la liga') + '</p>' : '') +
+    '<div class="tarjeta"><div class="des-datos">' + datos.map(([t, v, s]) => '<div><small>' + t + '</small><b>' + esc(v || '—') + '</b><small>' + esc(s) + '</small></div>').join('') + '</div>' +
+    (d.primera ? '<p class="suave liga-nota">Primera compra: semana del ' + esc(d.primera) + '</p>' : '') + '</div>' +
+    '<p class="suave liga-nota">Azul: este cliente. Gris: mediana de los clientes de la organización. Toca una gráfica para ver el valor de cada semana.</p>' +
+    [['Toneles: consumo', 'toneles al día'], ['PET (cerveza y malta)', 'HL al día'], ['Portafolio', 'HL al día'], ['Total comprado', 'HL al día']].map(([t, u], i) => graficaDes(t, u, f, c, i)).join('') +
+    '<p class="suave liga-nota">Todo el historial, según el último paquete. Toneles: vacíos recogidos entre los días desde la entrega anterior. Lo demás: lo comprado en la semana entre sus días con datos. Punto vacío: semana con datos a medias.</p>';
+  return { cab: cabecera((l && l.nombre) || codigo, codigo + ' · datos hasta el ' + g.hasta, l ? '<button data-a="abrirFicha" data-id="' + l.id + '">Datos</button>' : '', true), cuerpo: h };
+}
+function graficaDes(titulo, unidad, f, c, serie) {
+  const mio = c.series[serie], med = f.mediana[serie], n = f.semanas.length, sel = LG.sel[serie], hay = v => v !== null && v !== undefined;
+  const num = (v, dec) => v.toFixed(dec).replace('.', ','), tx = v => hay(v) ? num(v, 2) : '—';
+  let ult = mio.length - 1; while (ult >= 0 && !hay(mio[ult])) ult--;
+  let h = '<div class="tarjeta"><b>' + titulo + ' (' + unidad + ')</b><div class="suave liga-nota">' + (sel !== undefined ? 'Semana del ' + esc(f.semanas[sel]) + ': ' + tx(mio[sel]) + ' · mediana ' + tx(med[sel])
+    : ult < 0 ? 'Sin datos de este cliente' : 'Última: ' + tx(mio[ult]) + ', semana del ' + esc(f.semanas[ult])) + '</div>';
+  if (!n) return h + '</div>';
+  const W = 340, H = 150, L = 32, R = 10, T = 8, B = 20, [tope, paso] = Lg.escalaFicha(Math.max(0, ...mio.concat(med).filter(hay), serie ? 0 : f.objetivo));
+  const X = k => n < 2 ? L + (W - L - R) / 2 : L + (W - L - R) * k / (n - 1), Y = v => T + (H - T - B) * (1 - v / tope);
+  const linea = (x1, y1, x2, y2, cl) => '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" class="' + cl + '"/>';
+  let s = '';
+  for (let i = 0; i <= Math.round(tope / paso); i++) s += linea(L, Y(i * paso), W - R, Y(i * paso), 'eje') + '<text x="' + (L - 5) + '" y="' + (Y(i * paso) + 4) + '" text-anchor="end">' + num(i * paso, paso < 0.1 ? 2 : paso < 1 ? 1 : 0) + '</text>';
+  for (let k = 0, cada = Math.max(1, Math.ceil((n - 1) / 4)); k < n; k += cada) s += '<text x="' + Math.min(X(k), W - 15) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(f.semanas[k].slice(0, 5)) + '</text>';
+  if (!serie) s += linea(L, Y(f.objetivo), W - R, Y(f.objetivo), 'obj');
+  if (sel !== undefined) s += linea(X(sel), T, X(sel), H - B, 'sel');
+  // las semanas sin dato cortan la línea, como en el visor
+  const trazo = (v, cl) => { let p = ''; v.forEach((y, k) => { if (hay(y)) p += (k && hay(v[k - 1]) ? 'L' : 'M') + X(k) + ' ' + Y(y); }); return '<path d="' + p + '" class="' + cl + '"/>'; };
+  s += trazo(med, 'med') + med.map((y, k) => hay(y) ? '<circle cx="' + X(k) + '" cy="' + Y(y) + '" r="1.5" class="pmed"/>' : '').join('') + trazo(mio, 'mio') +
+    mio.map((y, k) => hay(y) ? '<circle cx="' + X(k) + '" cy="' + Y(y) + '" r="' + (k === sel ? 5 : 3) + '" class="' + (Lg.fichaAMedias(f, c, serie, k) ? 'phueco' : 'pmio') + '"/>' : '').join('');
+  const an = n < 2 ? W - L - R : (W - L - R) / (n - 1);
+  f.semanas.forEach((_, k) => { s += '<rect x="' + (X(k) - an / 2) + '" y="0" width="' + an + '" height="' + H + '" fill="transparent" data-a="desPunto" data-s="' + serie + '" data-j="' + k + '"/>'; });
+  return h + '<svg class="des-graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfica de ' + titulo + ' por semana">' + s + '</svg></div>';
 }
 
 // ---------------------------------------------------------------- Recordatorios (Recordatorios.kt)
@@ -778,6 +818,8 @@ const ACC = {
   liga() { ir('#liga'); },
   ligaCual(d) { LG.cual = d.v; LG.cat = null; render(); $('#cuerpo').scrollTop = 0; },
   ligaCat(d) { LG.cat = LG.cat === Number(d.v) ? null : Number(d.v); render(); $('#cuerpo').scrollTop = 0; },
+  desempeno(d) { LG.y = $('#cuerpo').scrollTop; LG.sel = {}; ir('#desempeno/' + encodeURIComponent(d.c)); },
+  desPunto(d) { LG.sel[d.s] = Number(d.j); render(); },
   sinUbic() { aviso('Este cliente no tiene ubicación'); },
   abrirVisita(d) { ir('#visita/' + [d.c, d.r || '', d.f, d.t || ''].map(encodeURIComponent).join('/')); },
   abrirFicha(d) { ir('#ficha/' + d.id); },
