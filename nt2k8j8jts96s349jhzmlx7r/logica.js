@@ -220,7 +220,7 @@
     function catalogoInicial() {
         return {
             estados: [], procesos: [], municipios: [], tiposNegocio: [],
-            variables: VARIABLES_INICIALES, umbral: 0.8, formatos: FORMATOS_INICIALES,
+            variables: VARIABLES_INICIALES, umbral: 0.8, formatos: FORMATOS_INICIALES, competencia: [],
         };
     }
 
@@ -310,7 +310,7 @@
     function nuevaVisita(campos) {
         return Object.assign({
             id: 0, creada: 0, fecha: '', rutaId: '', codigo: '', tipoVisita: '', clase: CLASE_VENTAS, hecha: true, motivoNo: '',
-            estado: '', proceso: '', observaciones: '', puntuacion: null, pasa: null, llenos: '', vacios: '', co2: [], senales: [],
+            estado: '', proceso: '', observaciones: '', puntuacion: null, pasa: null, llenos: '', vacios: '', co2: [], lotes: [], competencia: [], senales: [],
             precios: [], enviada: false,
         }, campos);
     }
@@ -647,7 +647,8 @@
             .filter(e => e.nombre !== '');
         const variables = objetosJ(arrJ(o, 'variables')).map(v => variable(textoJ(v, 'nombre'), optDoubleJ(v, 'peso', 0), textosJ(arrJ(v, 'buenas')), textosJ(arrJ(v, 'malas')), optBooleanJ(v, 'eliminatoria')))
             .filter(v => v.nombre !== '' && v.peso > 0);
-        const formatos = objetosJ(arrJ(o, 'formatos')).map(f => ({ producto: textoJ(f, 'producto'), formato: textoJ(f, 'formato') })).filter(f => f.producto !== '');
+        const listaFormatos = k => objetosJ(arrJ(o, k)).map(f => ({ producto: textoJ(f, 'producto'), formato: textoJ(f, 'formato') })).filter(f => f.producto !== '');
+        const formatos = listaFormatos('formatos');
         let umbral = optDoubleJ(o, 'umbral', 0.8);
         if (!(!Number.isNaN(umbral) && umbral > 0 && umbral <= 1)) umbral = 0.8;
         return {
@@ -658,6 +659,7 @@
             variables: variables.length ? variables : VARIABLES_INICIALES,
             umbral,
             formatos: formatos.length ? formatos : FORMATOS_INICIALES,
+            competencia: listaFormatos('competencia'),
         };
     }
 
@@ -698,15 +700,32 @@
             formato, organizacion: textoJ(o, 'organizacion'), comercial: textoJ(o, 'comercial'), fecha: textoJ(o, 'fecha'),
             semana: textoJ(o, 'semana'), catalogo: catalogoDeObjeto(o), clientes, rutas, ids, org: textoJ(o, 'org'),
             codigoComercial: textoJ(o, 'codigoComercial'),
+            liga: o.get('liga') instanceof Map ? aTextoJson(o.get('liga')) : '',
         };
     }
+    /**
+     * Liga de clientes del último paquete (Liga.leer), o null si no trae. La calcula la herramienta (Mod_Metricas.MtLigaJson):
+     * aquí solo se le pone el nombre del cliente. id: el del cliente en el teléfono (null si ya no está).
+     */
+    function ligaDe(e) {
+        const t = ajuste(e, A.LIGA);
+        if (esBlanco(t)) return null;
+        const g = JSON.parse(t);
+        const filas = xs => (xs || []).map(x => {
+            const l = localPorCodigo(e, x.id);
+            return Object.assign({}, x, { codigo: x.id, id: l ? l.id : null, nombre: l ? l.nombre : '' });
+        });
+        return { desde: g.desde, hasta: g.hasta, semanas: g.semanas || [], toneles: filas(g.toneles), general: filas(g.general) };
+    }
+    /** ¿Consume 2 toneles al día o más? (bloque de arriba de la liga general) */
+    function ligaArriba(x) { return Number(x.toneles.replace(',', '.')) >= 2; }
     /** Paquete.catalogoDeJson (null si vacío) */
     function catalogoDeJson(texto) { return esBlanco(texto || '') ? null : catalogoDeObjeto(jsonObjeto(texto)); }
     /** Paquete.catalogoAJson (mismas claves; el texto no tiene por qué ser igual al de Android: solo se guarda aquí). */
     function catalogoAJson(c) {
         return JSON.stringify({
             estados: c.estados, procesos: c.procesos, municipios: c.municipios, tiposNegocio: c.tiposNegocio, umbral: c.umbral,
-            variables: c.variables, formatos: c.formatos,
+            variables: c.variables, formatos: c.formatos, competencia: c.competencia,
         });
     }
 
@@ -716,7 +735,7 @@
         'Fila', 'Fecha', 'Comercial', 'IDRuta', 'ID_Cliente', 'Nombre', 'TipoVisita', 'Clase', 'Hecha', 'Motivo',
         'Estado', 'Proceso', 'Observaciones', 'Puntuacion', 'Pasa', 'Llenos', 'Vacios', 'Producto', 'Formato', 'Precio',
         'Variable', 'Senal', 'Tipo de Negocio', 'Contacto', 'Municipio', 'Direccion', 'lat', 'lon',
-        'PresionCO2', 'Equipos', 'NombreFiscal', 'ListoInspeccion', 'Creado', 'VIP', 'VIPTitular', 'VIPCI', 'VIPCorreo',
+        'PresionCO2', 'Equipos', 'NombreFiscal', 'ListoInspeccion', 'Creado', 'VIP', 'VIPTitular', 'VIPCI', 'VIPCorreo', 'Lotes', 'Competencia',
     ];
 
     const RE_SALTO_CAMPO = new RegExp('[' + S_JAVA + ']*[\\r\\n]+[' + S_JAVA + ']*', 'g');
@@ -756,7 +775,7 @@
                 Estado: v.estado, Proceso: v.proceso, Observaciones: v.observaciones,
                 Puntuacion: v.puntuacion === null || v.puntuacion === undefined ? '' : formatoJava(v.puntuacion, 2),
                 Pasa: v.pasa === true ? 'Sí' : v.pasa === false ? 'No' : '',
-                Llenos: v.llenos, Vacios: v.vacios, PresionCO2: (v.co2 || []).join('/'),
+                Llenos: v.llenos, Vacios: v.vacios, PresionCO2: (v.co2 || []).join('/'), Lotes: (v.lotes || []).join('/'),
             }));
             if (!v.hecha) continue;
             const precios = aMapa(v.precios);
@@ -771,6 +790,10 @@
                 out += filaCsv(Object.assign({}, base, {
                     Fila: 'PRECIO', Producto: i < 0 ? k : k.slice(0, i), Formato: i < 0 ? '' : k.slice(i + 1), Precio: trimKt(p).split(',').join('.'),
                 }));
+            }
+            for (const [k, p] of v.competencia || []) {
+                const i = k.indexOf('|');
+                out += filaCsv(Object.assign({}, base, { Fila: 'PRECIO', Producto: k.slice(0, i), Formato: k.slice(i + 1), Precio: p, Competencia: 'Sí' }));
             }
             for (const [variable, marcadas] of aMapa(v.senales)) {
                 const def = catalogo.variables.find(x => x.nombre === variable);
@@ -804,7 +827,7 @@
 
     const A = {
         COMERCIAL: 'comercial', ORGANIZACION: 'organizacion', ORG: 'org', CODIGO_COMERCIAL: 'codigo_comercial',
-        SEMANA: 'semana', FECHA_PAQUETE: 'fecha_paquete', CATALOGO: 'catalogo', FILTRO_FAVORITOS: 'filtro_favoritos', PROV_MAX: 'prov_max:',
+        SEMANA: 'semana', FECHA_PAQUETE: 'fecha_paquete', CATALOGO: 'catalogo', LIGA: 'liga', FILTRO_FAVORITOS: 'filtro_favoritos', PROV_MAX: 'prov_max:',
     };
     const ESTADOS = ['1_INSTALADO', '1.5_LISTO PARA INSTALAR', '2_CONTRATADO EN ESPERA', '3_EN PROCESO', '3.5_REVISITA',
         '4_SEGUNDA FASE', '5_EQUIPO RETIRADO', '6_NO INTERESADO', '7_NO_CUMPLE', '8_NO_VISITADO', '9_BAJA'];
@@ -997,6 +1020,7 @@
         e.ajustes[A.SEMANA] = p.semana;
         e.ajustes[A.FECHA_PAQUETE] = p.fecha;
         e.ajustes[A.CATALOGO] = catalogoAJson(p.catalogo);
+        e.ajustes[A.LIGA] = p.liga;   // un paquete sin liga la borra: no se enseñan datos viejos
         return { estado: e, resumen: { nuevos, actualizados, conservados, quitados: q.size, renombrados, rutas: p.rutas.length } };
     }
 
@@ -1140,10 +1164,41 @@
         const f = franja(local.estado);
         return f >= 1 && f <= 3;
     }
+    /** Modelo.OtroPrecio.aMedias; otro = { producto, formato, precio } */
+    function otroAMedias(o) { return esBlanco(o.producto) !== esBlanco(o.precio) || (esBlanco(o.producto) && !esBlanco(o.formato)); }
+    /** Modelo.competenciaLimpia: pares [clave, precio] de la lista y los escritos a mano → pares sin vacíos */
+    function competenciaLimpia(lista, otros) {
+        const t = s => trimKt(s.replace(/[|\s]+/g, ' '));
+        const r = new Map();
+        for (const [k, p] of [...lista, ...otros.filter(o => !esBlanco(o.producto)).map(o => [t(o.producto) + '|' + t(o.formato), o.precio])]) {
+            const v = trimKt(p).split(',').join('.');
+            if (v !== '') r.set(k, v);
+        }
+        return [...r];
+    }
+    /** Modelo.lotesLimpios: pares [lote, cantidad] escritos → 'LOTE=cantidad' */
+    function lotesLimpios(escritos) {
+        const r = new Map();
+        for (const [lote, cant] of escritos) {
+            let l = String(lote).toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (/^[0-9]{5}$/.test(l)) l = 'L' + l;
+            if (l === '') continue;
+            const antes = r.get(l) || '';
+            r.set(l, antes === '' || cant === '' ? antes + cant : String(Number(antes) + Number(cant)));
+        }
+        return [...r].map(([l, c]) => l + '=' + c);
+    }
+    /** Modelo.avisoLotes: texto si los lotes no cuadran con los llenos, o null */
+    function avisoLotes(lotes, llenos) {
+        const n = Number(trimKt(llenos)) || 0;
+        const suma = lotes.reduce((s, x) => s + (Number(x.slice(x.indexOf('=') + 1)) || 0), 0);
+        if (!lotes.length) return n > 0 ? 'Hay ' + n + ' toneles llenos y ningún lote apuntado.' : null;
+        return suma !== n ? 'Los lotes suman ' + suma + ' toneles y hay ' + n + ' llenos.' : null;
+    }
     /**
      * VisitaScreen.guardar. d = { local, anterior, fecha, rutaId, tipoVisita, cat, estados, procesos, hecha, motivoNo, marcadas,
-     * precios, llenos, vacios, co2, obs, estado, estadoTocado, proceso }.
-     * Devuelve { error } o { visita, local } (local = null si no se hizo: el cliente no cambia). Guardar la visita no marca el
+     * precios, competencia, otros, llenos, vacios, co2, lotes, lotesVistos, obs, estado, estadoTocado, proceso }.
+     * Devuelve { error }, { avisoLotes } (los lotes no cuadran: volver a llamar con lotesVistos para guardar así) o { visita, local } (local = null si no se hizo: el cliente no cambia). Guardar la visita no marca el
      * cliente como cambiado.
      */
     function visitaAGuardar(d) {
@@ -1183,6 +1238,11 @@
         const pro = d.hecha && !esBlanco(est) && permiteProceso(cat, est) ? siBlanco(d.proceso, d.procesos.length ? d.procesos[0] : '') : '';
         if (d.hecha && esperaSinProceso(est, d.local.estado, d.proceso)) return { error: AVISO_ESPERA };
         const ventas = d.hecha && cl === CLASE_VENTAS;
+        if (ventas && (d.otros || []).some(otroAMedias)) return { error: 'Completa la marca y el precio de la competencia, o quita esa línea' };
+        if (ventas && !d.lotesVistos) {
+            const a = avisoLotes(lotesLimpios(d.lotes || []), d.llenos);
+            if (a) return { avisoLotes: a };
+        }
         const obs = trimKt(d.obs);
         const visita = nuevaVisita({
             id: d.anterior ? d.anterior.id : 0, fecha: d.fecha, rutaId: d.rutaId, codigo: d.local.codigo, tipoVisita: d.tipoVisita,
@@ -1190,6 +1250,8 @@
             puntuacion: d.hecha && prosp ? puntos : null, pasa: d.hecha && prosp ? pasaV : null,
             llenos: ventas ? trimKt(d.llenos) : '', vacios: ventas ? trimKt(d.vacios) : '',
             co2: ventas ? (d.co2 || []).map(x => trimKt(x).split(',').join('.')).filter(x => x !== '') : [],
+            competencia: ventas ? competenciaLimpia(d.competencia || [], d.otros || []) : [],
+            lotes: ventas ? lotesLimpios(d.lotes || []) : [],
             senales: d.hecha && prosp ? [...marcadas].filter(([, s]) => [...s].length > 0).map(([k, s]) => [k, [...s]]) : [],
             precios: ventas ? [...aMapa(d.precios)].filter(([, p]) => !esBlanco(p)) : [],
             enviada: false,
@@ -1275,7 +1337,7 @@
 
     return {
         // texto y números como Kotlin/Java
-        trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
+        ligaDe, ligaArriba, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
         // fechas
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación

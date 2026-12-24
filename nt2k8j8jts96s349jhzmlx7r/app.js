@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w5';
+const VERSION = 'w6';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -92,7 +92,7 @@ function render() {
   let p;
   try {
     p = r === 'ruta' ? pRuta() : r === 'clientes' ? pClientes() : r === 'especiales' ? pEspeciales() : r === 'envios' ? pEnvios()
-      : r === 'ficha' ? pFicha(partes[1]) : r === 'visita' ? pVisita(partes) : r === 'mapa' ? pMapa(partes) : pRuta();
+      : r === 'ficha' ? pFicha(partes[1]) : r === 'visita' ? pVisita(partes) : r === 'mapa' ? pMapa(partes) : r === 'liga' ? pLiga() : pRuta();
   } catch (e) { console.error(e); p = { cab: cabecera('Locales'), cuerpo: '<div class="vacio">Algo falló al abrir esta pantalla: ' + esc(e.message) + '</div>', nav: 'ruta' }; }
   $('#cab').innerHTML = p.cab;
   main.innerHTML = p.cuerpo;
@@ -224,7 +224,37 @@ function pClientes() {
     else if (k === 'agrupar') FL.agrupar = Number(v);
   };
   cur.tras = pintarLista;
-  return { cab: cabecera('Clientes (' + todos.length + ')', comercial(), '<button class="icono" data-a="mapaClientes" aria-label="Ver mapa">Mapa</button>'), cuerpo, nav: 'clientes', despues: pintarLista };
+  return { cab: cabecera('Clientes (' + todos.length + ')', comercial(), '<button data-a="liga">Liga</button><button class="icono" data-a="mapaClientes" aria-label="Ver mapa">Mapa</button>'), cuerpo, nav: 'clientes', despues: pintarLista };
+}
+
+// ---------------------------------------------------------------- Liga de clientes (LigaScreen.kt)
+
+const LIGA_CAT = ['Platino', 'Oro', 'Plata', 'Bronce', 'Latón', 'Crítico'];
+const LG = { cual: 'toneles', cat: null };   // cat: 0-5, -1 sin medir, null todas
+function pLiga() {
+  const g = Lg.ligaDe(E), gen = LG.cual === 'general';
+  const cab = sub => cabecera('Liga de clientes', sub, '', true);
+  if (!g) return { cab: cab(comercial()), cuerpo: '<div class="vacio">Todavía no hay liga.\nViene en el paquete de la herramienta: carga uno nuevo en «Envíos».</div>' };
+  const todas = gen ? g.general : g.toneles, vis = todas.filter(x => LG.cat === null || x.cat === LG.cat);
+  const nomCat = i => i < 0 ? 'Sin medir' : LIGA_CAT[i];
+  const pastilla = (i, t) => '<span class="lg lg' + (i < 0 ? 'n' : i) + '">' + esc(t) + '</span>';
+  let h = '<div class="seg"><button data-a="ligaCual" data-v="toneles"' + (gen ? '' : ' class="sel"') + '>Toneles</button><button data-a="ligaCual" data-v="general"' + (gen ? ' class="sel"' : '') + '>General</button></div>';
+  if (!todas.length) return { cab: cab(comercial()), cuerpo: h + '<div class="vacio">No tienes clientes en esta liga.</div>' };
+  h += '<div class="chips">' + [0, 1, 2, 3, 4, 5, -1].map(i => [i, todas.filter(x => x.cat === i).length]).filter(([i, n]) => n || LG.cat === i)
+    .map(([i, n]) => '<button class="chip' + (LG.cat === i ? ' sel' : '') + '" data-a="ligaCat" data-v="' + i + '" aria-pressed="' + (LG.cat === i) + '">' + pastilla(i, nomCat(i)) + '&nbsp;' + n + '</button>').join('') + '</div>';
+  vis.forEach((x, i) => {
+    if (gen && LG.cat === null && i && x.pos && Lg.ligaArriba(vis[i - 1]) && !Lg.ligaArriba(x)) h += '<div class="liga-corte">Menos de 2 toneles al día</div>';
+    const ton = x.instalado || x.toneles ? 'toneles al día: ' + (x.toneles || 'sin medir') : 'no instalado';
+    const dato = !x.valor ? 'Sin medir' : gen ? x.valor + ' HL al día · ' + ton : x.valor + ' toneles al día';
+    h += '<div class="tarjeta' + (x.id === null ? '' : ' pulsable" data-a="abrirFicha" data-id="' + x.id) + '"><div class="fila"><b class="liga-pos">' + (x.pos || '—') + '</b><div class="col">' +
+      '<div class="t">' + esc(x.nombre || x.codigo) + '</div><div class="s">' + esc(dato) + '</div></div>' + pastilla(x.cat, nomCat(x.cat)) + '</div>' +
+      (g.semanas.length ? '<div class="liga-sem">' + g.semanas.map((s, j) => '<div><small>' + esc(s) + '</small>' + (x.sem[j] ? pastilla(x.semCat[j], x.sem[j]) : '—') + '</div>').join('') + '</div>' : '') + '</div>';
+  });
+  h += '<p class="suave liga-nota">' + (gen
+    ? 'Todo lo comprado, en hectolitros (HL) al día: toneles, pomos y portafolio. Primero van los que consumen 2 toneles al día o más (Oro como mínimo); el resto llega como mucho a Plata.'
+    : 'Consumo de toneles al día. Platino desde 5, Oro desde 2, Plata desde 1,5, Bronce desde 1, Latón desde 0,5; por debajo, Crítico.') +
+    ' Sin medir: aún sin dos recogidas de vacíos. Abajo de cada cliente, sus últimas semanas terminadas (día del lunes).</p>';
+  return { cab: cab(unir([comercial(), 'del ' + g.desde + ' al ' + g.hasta], ' · ')), cuerpo: h };
 }
 
 // ---------------------------------------------------------------- Recordatorios (Recordatorios.kt)
@@ -303,12 +333,16 @@ function pVisita(partes) {
     const anterior = Lg.visitaDe(E, fecha, local.codigo, rutaId);
     const clase = Lg.claseVisita(local, anterior, c);
     const seg = Lg.esSeguimiento(clase, local, anterior);
+    const enLista = k => (c.competencia || []).some(f => Lg.claveFormato(f) === k);
     VS = {
       clave: location.hash, anterior, clase, seg, local0: local, codigo: local.codigo, rutaId, fecha, tipoVisita: tipoVisita || '',
       modo: !anterior ? 'visitado' : Lg.MOTIVOS_CERRADO.includes(anterior.motivoNo) ? 'cerrado' : anterior.hecha ? 'visitado' : 'nofue',
       motivoNo: anterior ? anterior.motivoNo : '',
       marcadas: anterior ? Object.fromEntries(anterior.senales.map(([k, s]) => [k, s.slice()])) : {},
       precios: anterior ? Object.fromEntries(anterior.precios) : {}, llenos: anterior ? anterior.llenos : '', vacios: anterior ? anterior.vacios : '',
+      comp: Object.fromEntries((anterior && anterior.competencia || []).filter(([k]) => enLista(k))),
+      otros: (anterior && anterior.competencia || []).filter(([k]) => !enLista(k)).map(([k, p]) => ({ producto: k.slice(0, k.indexOf('|')), formato: k.slice(k.indexOf('|') + 1), precio: p })),
+      lotes: anterior && (anterior.lotes || []).length ? anterior.lotes.map(x => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]) : [['', '']],
       co2: anterior && anterior.co2.length ? anterior.co2.slice() : [''], obs: anterior ? anterior.observaciones : '',
       estado: anterior && anterior.estado !== '' ? anterior.estado : (clase === Lg.CLASE_PROSPECCION && !seg ? '' : local.estado),
       tocado: !!anterior, proceso: anterior ? anterior.proceso : local.proceso, avisado: false,
@@ -336,7 +370,21 @@ function pVisita(partes) {
       const k = Lg.claveFormato(f), u = ultimos.get(k);
       h += campoHtml(Lg.textoFormato(f), 'p.' + i, V.precios[k] || '', { modo: 'decimal', ayuda: u !== undefined && Lg.esBlanco(V.precios[k] || '') ? 'Última vez: ' + u : '' });
     });
+    h += '<h2>Precios de la competencia</h2><div class="suave">Lo que vende de otras marcas y a qué precio. Lo que no vende, déjalo vacío.</div>';
+    (c.competencia || []).forEach((f, i) => { h += campoHtml(Lg.textoFormato(f), 'cp.' + i, V.comp[Lg.claveFormato(f)] || '', { modo: 'decimal' }); });
+    V.otros.forEach((o, i) => {
+      h += campoHtml('Marca', 'ot.producto.' + i, o.producto) + '<div class="fila">' + [['formato', 'Formato'], ['precio', 'Precio']].map(([k, t]) =>
+        '<div style="flex:1;min-width:0">' + campoHtml(t, 'ot.' + k + '.' + i, o[k], k === 'precio' ? { modo: 'decimal' } : {}) + '</div>').join('') +
+        '<button class="icono" data-a="otroQuitar" data-i="' + i + '" aria-label="Quitar ' + esc(o.producto || 'esta línea') + '" style="margin-top:18px">✕</button></div>';
+    });
+    h += '<button class="texto" data-a="otroMas">+ Otro producto</button>';
     h += '<h2>Toneles en el local</h2><div class="dos">' + campoHtml('Llenos', 'v.llenos', V.llenos, { modo: 'numeric' }) + campoHtml('Vacíos', 'v.vacios', V.vacios, { modo: 'numeric' }) + '</div>';
+    h += '<h2>Lotes de los toneles llenos</h2><div class="suave">El lote viene en la etiqueta del tonel (ej. L26336). Una línea por lote, con cuántos llenos hay.</div>';
+    V.lotes.forEach((x, i) => {
+      h += '<div class="fila"><div style="flex:2">' + campoHtml('Lote ' + (i + 1), 'lo.' + i, x[0], { auto: 'characters' }) + '</div><div style="flex:1">' + campoHtml('Llenos', 'lc.' + i, x[1], { modo: 'numeric' }) + '</div>' +
+        (V.lotes.length > 1 ? '<button class="icono" data-a="loteQuitar" data-i="' + i + '" aria-label="Quitar el lote ' + (i + 1) + '" style="margin-top:18px">✕</button>' : '') + '</div>';
+    });
+    h += '<button class="texto" data-a="loteMas">+ Otro lote</button>';
     h += '<h2>Presión restante de los balones de CO2</h2><div class="suave">Lo que marca el manómetro de cada balón, en bar (lleno: 80 bar). Es opcional.</div>';
     V.co2.forEach((x, i) => {
       h += '<div class="fila">' + '<div style="flex:1">' + campoHtml('Balón ' + (i + 1) + ' (bar)', 'co.' + i, x, { modo: 'decimal' }) + '</div>' +
@@ -357,6 +405,10 @@ function pVisita(partes) {
     else if (k === 'v.estado') { V.estado = v; V.tocado = true; }
     else if (k === 'v.proceso' || k === 'ck.proceso') V.proceso = v;
     else if (k.startsWith('p.')) { const f = c.formatos[Number(k.slice(2))]; el.value = v.replace(/[^0-9.,]/g, ''); V.precios[Lg.claveFormato(f)] = el.value; }
+    else if (k.startsWith('cp.')) V.comp[Lg.claveFormato(c.competencia[Number(k.slice(3))])] = el.value = v.replace(/[^0-9.,]/g, '');
+    else if (k.startsWith('ot.')) { const [, campo, i] = k.split('.'); if (campo === 'precio') el.value = v.replace(/[^0-9.,]/g, ''); V.otros[Number(i)][campo] = el.value; }
+    else if (k.startsWith('lo.')) V.lotes[Number(k.slice(3))][0] = v;
+    else if (k.startsWith('lc.')) V.lotes[Number(k.slice(3))][1] = el.value = v.replace(/\D/g, '');
     else if (k.startsWith('co.')) { el.value = v.replace(/[^0-9.,]/g, ''); V.co2[Number(k.slice(3))] = el.value; }
   };
   const cab = cabecera(local.nombre, local.codigo + ' · Visita de ' + (V.seg ? 'seguimiento' : V.clase.toLowerCase()) + ' · ' + Lg.fechaTexto(V.fecha), '<button class="icono" data-a="guardarVisita" aria-label="Guardar">✓</button>', true);
@@ -373,14 +425,15 @@ function pVisita(partes) {
   } };
 }
 
-async function guardarVisita() {
+async function guardarVisita(lotesVistos) {
   const V = VS, local = localDe(V.codigo), c = cat();
   const r = Lg.visitaAGuardar({
     local, anterior: V.anterior, fecha: V.fecha, rutaId: V.rutaId, tipoVisita: V.tipoVisita, cat: c, estados: estadosOp(), procesos: procesosOp(),
     modo: V.modo, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios,
-    co2: V.co2, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
+    co2: V.co2, competencia: Object.entries(V.comp), otros: V.otros, lotes: V.lotes, lotesVistos, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
   });
   if (r.error) { aviso(r.error); return; }
+  if (r.avisoLotes) { dialogo('Revisa los lotes', '<div class="t">' + esc(r.avisoLotes) + '</div>', btn('cerrar', 'Revisar') + btn('guardarSinLotes', 'Guardar así')); return; }
   await mut(e => { let s = Lg.guardarVisita(e, r.visita, ahora()).estado; if (r.local) s = Lg.guardarLocal(s, r.local, ahora()).estado; return s; });
   const falta = r.local ? Lg.faltan(r.local, c) : [];
   aviso(falta.length ? 'Visita guardada. Faltan datos de la ficha: ' + falta.map(k => Lg.CAMPOS_OBLIGATORIOS[k]).join(', ') : 'Visita guardada');
@@ -722,6 +775,9 @@ const ACC = {
   mapaSemana(d) { ir('#mapa/semana/' + d.d); },
   mapaRutaDia(d) { ir('#mapa/ruta/' + d.d); },
   mapaClientes() { ir('#mapa'); },
+  liga() { ir('#liga'); },
+  ligaCual(d) { LG.cual = d.v; LG.cat = null; render(); $('#cuerpo').scrollTop = 0; },
+  ligaCat(d) { LG.cat = LG.cat === Number(d.v) ? null : Number(d.v); render(); $('#cuerpo').scrollTop = 0; },
   sinUbic() { aviso('Este cliente no tiene ubicación'); },
   abrirVisita(d) { ir('#visita/' + [d.c, d.r || '', d.f, d.t || ''].map(encodeURIComponent).join('/')); },
   abrirFicha(d) { ir('#ficha/' + d.id); },
@@ -733,6 +789,10 @@ const ACC = {
   // visita
   modo(d) { VS.modo = d.v; render(); },
   motivo(d) { VS.motivoNo = d.m; render(); },
+  otroMas() { VS.otros.push({ producto: '', formato: '', precio: '' }); render(); },
+  otroQuitar(d) { VS.otros.splice(Number(d.i), 1); render(); },
+  loteMas() { VS.lotes.push(['', '']); render(); },
+  loteQuitar(d) { VS.lotes.splice(Number(d.i), 1); render(); },
   co2Mas() { VS.co2.push(''); render(); },
   co2Quitar(d) { VS.co2.splice(Number(d.i), 1); render(); },
   marca(d, el) {
@@ -742,6 +802,7 @@ const ACC = {
   },
   ckEstado(d) { CK.estado = d.e; CK.tocado = true; render(); },
   guardarVisita() { guardarVisita(); },
+  guardarSinLotes() { cerrarModal(); guardarVisita(true); },
   async borrarVisita() { await mut(e => Lg.borrarVisita(e, VS.anterior.id)); aviso('Visita borrada'); VS = null; volver('#ruta'); },
   salirVisita() { cerrarModal(); VS = null; volver('#ruta'); },
   // ficha
