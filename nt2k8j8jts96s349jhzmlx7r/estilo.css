@@ -106,3 +106,5 @@ input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--p); flex: 
 .des-graf { display: block; width: 100%; margin-top: 6px; } .des-graf text { font-size: 10.5px; fill: var(--suave); } .des-graf path { fill: none; stroke-linejoin: round; }
 .des-graf .eje { stroke: var(--var); } .des-graf .obj { stroke: var(--suave); stroke-dasharray: 5 4; } .des-graf .sel { stroke: var(--suave); }
 .des-graf .med { stroke: var(--borde); stroke-width: 1.5; } .des-graf .pmed { fill: var(--borde); } .des-graf .mio { stroke: #0072B2; stroke-width: 2.5; } .des-graf .pmio { fill: #0072B2; } .des-graf .phueco { fill: #fff; stroke: #0072B2; stroke-width: 1.5; }
+.explica h2 { margin: 0 0 8px; font-size: 21px; } .explica p { margin: 0 0 12px; font-size: 16px; line-height: 1.45; } .explica p:last-child { margin: 0; }
+.ex-verde { color: var(--verde); } .ex-naranja { color: #A84300; } .ex-rojo { color: var(--error); } .ex-gris { color: var(--suave); }

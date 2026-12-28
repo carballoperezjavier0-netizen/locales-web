@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w7';
+const VERSION = 'w8';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -230,7 +230,7 @@ function pClientes() {
 // ---------------------------------------------------------------- Liga de clientes (LigaScreen.kt)
 
 const LIGA_CAT = ['Platino', 'Oro', 'Plata', 'Bronce', 'Latón', 'Crítico'];
-const LG = { cual: 'toneles', cat: null, y: 0, sel: {} };   // cat: 0-5, -1 sin medir, null todas; y: dónde iba la lista; sel: semana tocada por gráfica
+const LG = { cual: 'toneles', cat: null, y: 0, sel: {}, datos: false };   // datos: pestaña «Datos y gráficas» de la ficha; cat: 0-5, -1 sin medir, null todas; y: dónde iba la lista; sel: semana tocada por gráfica
 const nomCat = i => i < 0 ? 'Sin medir' : LIGA_CAT[i];
 const pastilla = (i, t) => '<span class="lg lg' + (i < 0 ? 'n' : i) + '">' + esc(t) + '</span>';
 function pLiga() {
@@ -265,13 +265,17 @@ function pDesempeno(codigo) {
   const corta = s => s.length === 10 ? s.slice(0, 6) + s.slice(8) : s;
   const datos = [['Consumo medio', d.medio, 'toneles al día'], ['Consumo actual', d.actual, 'última foto'], ['Comprados', d.comprados, d.devueltos + ' devueltos'], ['Piso real', d.piso, 'toneles'],
     ['Cobertura', d.cobertura, 'días'], ['Último pedido', corta(d.ultimo), d.dias === '' ? 'ninguno' : 'hace ' + d.dias + ' días'], ['PET', d.pet, 'HL'], ['Portafolio', d.por, 'HL'], ['Total', d.total, 'HL con toneles']];
-  const h = (x ? '<p class="des-liga">' + pastilla(x.cat, nomCat(x.cat)) + ' ' + (x.pos ? x.pos + '.º en tu liga ' + (gen ? 'general' : 'de toneles') + ' · ' + esc(x.valor) + (gen ? ' HL' : ' toneles') + ' al día' : 'Aún sin posición en la liga') + '</p>' : '') +
+  const cab = cabecera((l && l.nombre) || codigo, codigo + ' · datos hasta el ' + g.hasta, l ? '<button data-a="abrirFicha" data-id="' + l.id + '">Datos</button>' : '', true);
+  const seg = !c.texto ? '' : '<div class="seg">' + ['Explicación', 'Datos y gráficas'].map((t, i) => '<button class="' + (LG.datos === !!i ? 'sel' : '') + '" data-a="desPestana" data-v="' + i + '">' + t + '</button>').join('') + '</div>';
+  if (c.texto && !LG.datos) return { cab, cuerpo: seg + (Lg.textoViejo(g.hasta, hoy()) ? '<p>La explicación es de los datos hasta el ' + esc(g.hasta) + ' y ya no está al día. Carga el paquete nuevo en Envíos.</p>'
+    : '<div class="tarjeta explica"><h2 class="ex-' + esc(c.texto.color) + '">' + esc(c.texto.titular) + '</h2>' + c.texto.bloques.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>') };
+  const h = seg + (x ? '<p class="des-liga">' + pastilla(x.cat, nomCat(x.cat)) + ' ' + (x.pos ? x.pos + '.º en tu liga ' + (gen ? 'general' : 'de toneles') + ' · ' + esc(x.valor) + (gen ? ' HL' : ' toneles') + ' al día' : 'Aún sin posición en la liga') + '</p>' : '') +
     '<div class="tarjeta"><div class="des-datos">' + datos.map(([t, v, s]) => '<div><small>' + t + '</small><b>' + esc(v || '—') + '</b><small>' + esc(s) + '</small></div>').join('') + '</div>' +
     (d.primera ? '<p class="suave liga-nota">Primera compra: semana del ' + esc(d.primera) + '</p>' : '') + '</div>' +
     '<p class="suave liga-nota">Azul: este cliente. Gris: mediana de los clientes de la organización. Toca una gráfica para ver el valor de cada semana.</p>' +
     [['Toneles: consumo', 'toneles al día'], ['PET (cerveza y malta)', 'HL al día'], ['Portafolio', 'HL al día'], ['Total comprado', 'HL al día']].map(([t, u], i) => graficaDes(t, u, f, c, i)).join('') +
     '<p class="suave liga-nota">Todo el historial, según el último paquete. Toneles: vacíos recogidos entre los días desde la entrega anterior. Lo demás: lo comprado en la semana entre sus días con datos. Punto vacío: semana con datos a medias.</p>';
-  return { cab: cabecera((l && l.nombre) || codigo, codigo + ' · datos hasta el ' + g.hasta, l ? '<button data-a="abrirFicha" data-id="' + l.id + '">Datos</button>' : '', true), cuerpo: h };
+  return { cab, cuerpo: h };
 }
 function graficaDes(titulo, unidad, f, c, serie) {
   const mio = c.series[serie], med = f.mediana[serie], n = f.semanas.length, sel = LG.sel[serie], hay = v => v !== null && v !== undefined;
@@ -326,6 +330,9 @@ function pintarRecs() {
 }
 
 // ---------------------------------------------------------------- Lista de checklist de prospección (VisitaScreen.ChecklistProspeccion)
+
+// Visita de prospección (y la del cliente nuevo): cuánta cerveza vende el local
+const cajasHtml = S => campoHtml('Cerveza que vende (cajas por semana)', 'ck.cajas', S.cajas || '', { modo: 'numeric', ayuda: 'Cantidad estimada, de todas las marcas. Es opcional.' });
 
 let CK = null; // objeto { marcadas, estado, tocado, proceso } que edita el checklist
 function checklistHtml(S, c, estados, procesos) {
@@ -383,7 +390,7 @@ function pVisita(partes) {
       comp: Object.fromEntries((anterior && anterior.competencia || []).filter(([k]) => enLista(k))),
       otros: (anterior && anterior.competencia || []).filter(([k]) => !enLista(k)).map(([k, p]) => ({ producto: k.slice(0, k.indexOf('|')), formato: k.slice(k.indexOf('|') + 1), precio: p })),
       lotes: anterior && (anterior.lotes || []).length ? anterior.lotes.map(x => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]) : [['', '']],
-      co2: anterior && anterior.co2.length ? anterior.co2.slice() : [''], obs: anterior ? anterior.observaciones : '',
+      co2: anterior && anterior.co2.length ? anterior.co2.slice() : [''], cajas: anterior ? anterior.cajas || '' : '', obs: anterior ? anterior.observaciones : '',
       estado: anterior && anterior.estado !== '' ? anterior.estado : (clase === Lg.CLASE_PROSPECCION && !seg ? '' : local.estado),
       tocado: !!anterior, proceso: anterior ? anterior.proceso : local.proceso, avisado: false,
     };
@@ -432,14 +439,15 @@ function pVisita(partes) {
     });
     h += '<button class="texto" data-a="co2Mas">+ Otro balón</button>' + estadoProceso(Lg.estadosComercial(estados, local.estado, V.proceso)) + obs;
   } else if (V.seg) {
-    h += '<div class="suave">Cliente en proceso: visita de seguimiento, sin checklist. Cambia el estado solo si cambió.</div>' + estadoProceso(Lg.estadosComercial(estados, local.estado, V.proceso)) + obs;
+    h += '<div class="suave">Cliente en proceso: visita de seguimiento, sin checklist. Cambia el estado solo si cambió.</div>' + estadoProceso(Lg.estadosComercial(estados, local.estado, V.proceso)) + cajasHtml(V) + obs;
   } else {
-    h += checklistHtml(V, c, estados, procesos) + obs;
+    h += checklistHtml(V, c, estados, procesos) + cajasHtml(V) + obs;
   }
   h += '<button class="lleno ancho" data-a="guardarVisita">Guardar visita</button>';
   if (V.anterior) h += '<button class="texto peligro ancho" data-a="borrarVisita">Borrar esta visita</button>';
   cur.bind = (k, v, el) => {
     if (k === 'v.obs') V.obs = v;
+    else if (k === 'ck.cajas') V.cajas = el.value = v.replace(/\D/g, '').slice(0, 5);
     else if (k === 'v.llenos') V.llenos = el.value = v.replace(/\D/g, '');
     else if (k === 'v.vacios') V.vacios = el.value = v.replace(/\D/g, '');
     else if (k === 'v.estado') { V.estado = v; V.tocado = true; }
@@ -470,7 +478,7 @@ async function guardarVisita(lotesVistos) {
   const r = Lg.visitaAGuardar({
     local, anterior: V.anterior, fecha: V.fecha, rutaId: V.rutaId, tipoVisita: V.tipoVisita, cat: c, estados: estadosOp(), procesos: procesosOp(),
     modo: V.modo, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios,
-    co2: V.co2, competencia: Object.entries(V.comp), otros: V.otros, lotes: V.lotes, lotesVistos, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
+    co2: V.co2, competencia: Object.entries(V.comp), otros: V.otros, lotes: V.lotes, lotesVistos, cajas: V.cajas, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
   });
   if (r.error) { aviso(r.error); return; }
   if (r.avisoLotes) { dialogo('Revisa los lotes', '<div class="t">' + esc(r.avisoLotes) + '</div>', btn('cerrar', 'Revisar') + btn('guardarSinLotes', 'Guardar así')); return; }
@@ -557,7 +565,7 @@ function pFicha(id) {
       F.errUbic = null; $('#errUbic').textContent = 'Puedes pegar «latitud, longitud» de Google Maps en Latitud'; $('#errUbic').classList.remove('error');
     } else if (k === 'f.longitud') { l.longitud = v; F.errUbic = null; }
     else if (k === 'f.estado') {
-      if (v === HACER_PROSP || v === REPETIR_PROSP) { F.abrirProsp = true; F.pr = F.prosp ? { marcadas: JSON.parse(JSON.stringify(F.prosp.marcadas)), estado: l.estado, tocado: true, proceso: l.proceso } : { marcadas: {}, estado: '', tocado: false, proceso: l.proceso }; return; }
+      if (v === HACER_PROSP || v === REPETIR_PROSP) { F.abrirProsp = true; F.pr = F.prosp ? { marcadas: JSON.parse(JSON.stringify(F.prosp.marcadas)), estado: l.estado, tocado: true, proceso: l.proceso, cajas: F.prosp.cajas } : { marcadas: {}, estado: '', tocado: false, proceso: l.proceso }; return; }
       l.estado = v; if (!Lg.permiteProceso(c, v)) l.proceso = '';
     } else if (k === 'f.vipApp') { l.vipApp = v ? '1' : '0'; if (v && Lg.esBlanco(l.vipTitular)) l.vipTitular = Lg.trimKt(l.contacto); }
     else if (k === 'f.listoApp') l.listoApp = v ? '1' : '0';
@@ -576,14 +584,14 @@ function pFicha(id) {
 function pProspeccion() {
   const F = FF, c = cat(), estados = estadosOp(), procesos = procesosOp();
   CK = F.pr;
-  const cuerpo = checklistHtml(F.pr, c, estados, procesos) + '<button class="lleno ancho" data-a="usarProsp">Usar este resultado</button><div class="suave">El resultado se guarda cuando guardes el cliente.</div>';
-  cur.bind = (k, v) => { if (k === 'ck.proceso') F.pr.proceso = v; };
+  const cuerpo = checklistHtml(F.pr, c, estados, procesos) + cajasHtml(F.pr) + '<button class="lleno ancho" data-a="usarProsp">Usar este resultado</button><div class="suave">El resultado se guarda cuando guardes el cliente.</div>';
+  cur.bind = (k, v, el) => { if (k === 'ck.proceso') F.pr.proceso = v; else if (k === 'ck.cajas') F.pr.cajas = el.value = v.replace(/\D/g, '').slice(0, 5); };
   return { cab: cabecera(F.l.nombre || 'Nuevo cliente', 'Prospección del cliente nuevo', '<button class="icono" data-a="usarProsp" aria-label="Usar este resultado">✓</button>', true), cuerpo, nav: null };
 }
 
 async function guardarFicha(aunqueRepetido) {
   const F = FF, c = cat();
-  const prosp = F.prosp ? { puntos: F.prosp.puntos, pasa: F.prosp.pasa, marcadas: Object.entries(F.prosp.marcadas) } : null;
+  const prosp = F.prosp ? { puntos: F.prosp.puntos, pasa: F.prosp.pasa, cajas: F.prosp.cajas, marcadas: Object.entries(F.prosp.marcadas) } : null;
   const r = Lg.fichaAGuardar({ estado: E, l: F.l, delBd: F.delBd, original: F.original, cat: c, estados: estadosOp(), prosp, aunqueRepetido: !!aunqueRepetido, hoy: hoy() });
   if (r.avisoRepetido) {
     const rep = Lg.repetidos(E, F.l, F.original);
@@ -818,7 +826,8 @@ const ACC = {
   liga() { ir('#liga'); },
   ligaCual(d) { LG.cual = d.v; LG.cat = null; render(); $('#cuerpo').scrollTop = 0; },
   ligaCat(d) { LG.cat = LG.cat === Number(d.v) ? null : Number(d.v); render(); $('#cuerpo').scrollTop = 0; },
-  desempeno(d) { LG.y = $('#cuerpo').scrollTop; LG.sel = {}; ir('#desempeno/' + encodeURIComponent(d.c)); },
+  desempeno(d) { LG.y = $('#cuerpo').scrollTop; LG.sel = {}; LG.datos = false; ir('#desempeno/' + encodeURIComponent(d.c)); },
+  desPestana(d) { LG.datos = d.v === '1'; render(); },
   desPunto(d) { LG.sel[d.s] = Number(d.j); render(); },
   sinUbic() { aviso('Este cliente no tiene ubicación'); },
   abrirVisita(d) { ir('#visita/' + [d.c, d.r || '', d.f, d.t || ''].map(encodeURIComponent).join('/')); },
@@ -852,14 +861,14 @@ const ACC = {
   repetidoGuardar() { cerrarModal(); guardarFicha(true); },
   repetidoRevisar() { cerrarModal(); },
   salirFicha() { cerrarModal(); FF = null; volver('#clientes'); },
-  abrirProsp() { FF.pr = { marcadas: JSON.parse(JSON.stringify(FF.prosp.marcadas)), estado: FF.l.estado, tocado: true, proceso: FF.l.proceso }; FF.abrirProsp = true; render(); },
+  abrirProsp() { FF.pr = { marcadas: JSON.parse(JSON.stringify(FF.prosp.marcadas)), estado: FF.l.estado, tocado: true, proceso: FF.l.proceso, cajas: FF.prosp.cajas }; FF.abrirProsp = true; render(); },
   usarProsp() {
     const c = cat(), est = estadosOp(), S = FF.pr, marc = Object.entries(S.marcadas);
     const pasa = Lg.pasa(c.variables, marc, c.umbral), puntos = Lg.total(c.variables, marc);
     const ef = S.tocado ? S.estado : Lg.estadoPropuesto(pasa, est);
     if (ef === '') { aviso('Elige el estado del cliente'); return; }
     if (!Lg.estadosProspeccion(pasa, est).includes(ef)) { aviso(ef + ' no es posible con esta puntuación: elige otro'); return; }
-    FF.prosp = { marcadas: S.marcadas, puntos, pasa };
+    FF.prosp = { marcadas: S.marcadas, puntos, pasa, cajas: S.cajas };
     FF.l.estado = ef; FF.l.proceso = Lg.permiteProceso(c, ef) ? (Lg.esBlanco(S.proceso) ? (procesosOp()[0] || '') : S.proceso) : '';
     FF.abrirProsp = false; render();
   },

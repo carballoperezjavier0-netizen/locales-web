@@ -310,7 +310,7 @@
     function nuevaVisita(campos) {
         return Object.assign({
             id: 0, creada: 0, fecha: '', rutaId: '', codigo: '', tipoVisita: '', clase: CLASE_VENTAS, hecha: true, motivoNo: '',
-            estado: '', proceso: '', observaciones: '', puntuacion: null, pasa: null, llenos: '', vacios: '', co2: [], lotes: [], competencia: [], senales: [],
+            estado: '', proceso: '', observaciones: '', puntuacion: null, pasa: null, llenos: '', vacios: '', co2: [], lotes: [], cajas: '', competencia: [], senales: [],
             precios: [], enviada: false,
         }, campos);
     }
@@ -722,8 +722,10 @@
         if (!o || !(o.clientes || []).length) return null;
         const series = x => ['sTon', 'sPet', 'sPor', 'sTot'].map(k => (x || {})[k] || []);
         return { semanas: o.semanas || [], dias: o.dias || [], objetivo: o.objetivo === undefined ? 2 : o.objetivo, mediana: series(o.mediana),
-            clientes: new Map(o.clientes.map(c => [c.id, { datos: c, largo: c.largo || [], series: series(c) }])) };
+            clientes: new Map(o.clientes.map(c => [c.id, { datos: c, largo: c.largo || [], series: series(c), texto: c.texto || null }])) };
     }
+    /** Fichas.textoViejo: más de 14 días desde los datos (hasta: dd/mm/aaaa; hoy: aaaa-mm-dd) */
+    function textoViejo(hasta, hoy) { return hasta.length === 10 && sumarDias(hasta.slice(6) + '-' + hasta.slice(3, 5) + '-' + hasta.slice(0, 2), 14) < hoy; }
     /** Fichas.aMedias */
     function fichaAMedias(f, c, serie, j) { return serie === 0 ? c.largo.includes(j) : (f.dias[j] === undefined ? 7 : f.dias[j]) < 7; }
     /** Fichas.escala: [tope, paso] */
@@ -750,7 +752,7 @@
         'Fila', 'Fecha', 'Comercial', 'IDRuta', 'ID_Cliente', 'Nombre', 'TipoVisita', 'Clase', 'Hecha', 'Motivo',
         'Estado', 'Proceso', 'Observaciones', 'Puntuacion', 'Pasa', 'Llenos', 'Vacios', 'Producto', 'Formato', 'Precio',
         'Variable', 'Senal', 'Tipo de Negocio', 'Contacto', 'Municipio', 'Direccion', 'lat', 'lon',
-        'PresionCO2', 'Equipos', 'NombreFiscal', 'ListoInspeccion', 'Creado', 'VIP', 'VIPTitular', 'VIPCI', 'VIPCorreo', 'Lotes', 'Competencia',
+        'PresionCO2', 'Equipos', 'NombreFiscal', 'ListoInspeccion', 'Creado', 'VIP', 'VIPTitular', 'VIPCI', 'VIPCorreo', 'Lotes', 'Competencia', 'CajasCerveza',
     ];
 
     const RE_SALTO_CAMPO = new RegExp('[' + S_JAVA + ']*[\\r\\n]+[' + S_JAVA + ']*', 'g');
@@ -790,7 +792,7 @@
                 Estado: v.estado, Proceso: v.proceso, Observaciones: v.observaciones,
                 Puntuacion: v.puntuacion === null || v.puntuacion === undefined ? '' : formatoJava(v.puntuacion, 2),
                 Pasa: v.pasa === true ? 'Sí' : v.pasa === false ? 'No' : '',
-                Llenos: v.llenos, Vacios: v.vacios, PresionCO2: (v.co2 || []).join('/'), Lotes: (v.lotes || []).join('/'),
+                Llenos: v.llenos, Vacios: v.vacios, PresionCO2: (v.co2 || []).join('/'), Lotes: (v.lotes || []).join('/'), CajasCerveza: v.cajas || '',
             }));
             if (!v.hecha) continue;
             const precios = aMapa(v.precios);
@@ -1212,7 +1214,7 @@
     }
     /**
      * VisitaScreen.guardar. d = { local, anterior, fecha, rutaId, tipoVisita, cat, estados, procesos, hecha, motivoNo, marcadas,
-     * precios, competencia, otros, llenos, vacios, co2, lotes, lotesVistos, obs, estado, estadoTocado, proceso }.
+     * precios, competencia, otros, llenos, vacios, co2, lotes, lotesVistos, cajas, obs, estado, estadoTocado, proceso }.
      * Devuelve { error }, { avisoLotes } (los lotes no cuadran: volver a llamar con lotesVistos para guardar así) o { visita, local } (local = null si no se hizo: el cliente no cambia). Guardar la visita no marca el
      * cliente como cambiado.
      */
@@ -1267,6 +1269,7 @@
             co2: ventas ? (d.co2 || []).map(x => trimKt(x).split(',').join('.')).filter(x => x !== '') : [],
             competencia: ventas ? competenciaLimpia(d.competencia || [], d.otros || []) : [],
             lotes: ventas ? lotesLimpios(d.lotes || []) : [],
+            cajas: d.hecha && cl === CLASE_PROSPECCION ? d.cajas || '' : '',
             senales: d.hecha && prosp ? [...marcadas].filter(([, s]) => [...s].length > 0).map(([k, s]) => [k, [...s]]) : [],
             precios: ventas ? [...aMapa(d.precios)].filter(([, p]) => !esBlanco(p)) : [],
             enviada: false,
@@ -1344,7 +1347,7 @@
         });
         const visita = !editando && d.prosp ? nuevaVisita({
             fecha: d.hoy, codigo, tipoVisita: 'Fuera de ruta', clase: CLASE_PROSPECCION, hecha: true, estado: g.estado, proceso: g.proceso,
-            observaciones: g.observaciones, puntuacion: d.prosp.puntos, pasa: d.prosp.pasa,
+            observaciones: g.observaciones, puntuacion: d.prosp.puntos, pasa: d.prosp.pasa, cajas: d.prosp.cajas || '',
             senales: [...aMapa(d.prosp.marcadas)].filter(([, s]) => [...s].length > 0).map(([k, s]) => [k, [...s]]),
         }) : null;
         return { local: g, visita };
@@ -1352,7 +1355,7 @@
 
     return {
         // texto y números como Kotlin/Java
-        ligaDe, ligaArriba, fichaAMedias, escalaFicha, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
+        ligaDe, ligaArriba, fichaAMedias, textoViejo, escalaFicha, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
         // fechas
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación
