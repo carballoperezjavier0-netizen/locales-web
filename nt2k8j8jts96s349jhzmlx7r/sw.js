@@ -1,5 +1,6 @@
 ﻿// Guarda la app en el teléfono para que abra sin internet. Cambiar VERSION al publicar una versión nueva.
-const VERSION = 'w8';
+const VERSION = 'w9';
+// w9 (28/12/2026): la visita de ventas dice cuántos toneles debe tener el cliente y avisa si llenos + vacíos no coincide.
 // w8 (27/12/2026): explicación del cliente en su ficha y cajas de cerveza por semana en la visita de prospección.
 // w7 (24/12/2026): ficha de desempeño del cliente al tocarlo en la liga (viene en el paquete).
 // w6 (24/12/2026): liga de clientes del comercial (viene en el paquete) y, en la visita de ventas, lotes de los toneles llenos y precios de la competencia.

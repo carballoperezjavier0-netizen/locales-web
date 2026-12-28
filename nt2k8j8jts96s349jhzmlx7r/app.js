@@ -1,7 +1,7 @@
 'use strict';
 /* Locales web: pantallas (equivalen a RutaScreen, ListaScreen, FormScreen, VisitaScreen, EspecialesScreen, EnviosScreen,
  * Recordatorios y MapaScreen de la APK). Toda la regla vive en logica.js; aquí solo se pinta y se guarda. */
-const VERSION = 'w8';
+const VERSION = 'w9';
 const Lg = window.Logica, D = window.Datos;
 let E = null; // estado vigente (Logica); cada cambio pasa por mut()
 
@@ -392,7 +392,7 @@ function pVisita(partes) {
       lotes: anterior && (anterior.lotes || []).length ? anterior.lotes.map(x => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]) : [['', '']],
       co2: anterior && anterior.co2.length ? anterior.co2.slice() : [''], cajas: anterior ? anterior.cajas || '' : '', obs: anterior ? anterior.observaciones : '',
       estado: anterior && anterior.estado !== '' ? anterior.estado : (clase === Lg.CLASE_PROSPECCION && !seg ? '' : local.estado),
-      tocado: !!anterior, proceso: anterior ? anterior.proceso : local.proceso, avisado: false,
+      debe: Lg.debeTener(E, local.codigo), tocado: !!anterior, proceso: anterior ? anterior.proceso : local.proceso, avisado: false,
     };
   }
   const V = VS; CK = V;
@@ -426,6 +426,8 @@ function pVisita(partes) {
     });
     h += '<button class="texto" data-a="otroMas">+ Otro producto</button>';
     h += '<h2>Toneles en el local</h2><div class="dos">' + campoHtml('Llenos', 'v.llenos', V.llenos, { modo: 'numeric' }) + campoHtml('Vacíos', 'v.vacios', V.vacios, { modo: 'numeric' }) + '</div>';
+    if (V.debe) h += '<div>Debe tener ' + V.debe.n + ' en total, llenos y vacíos (datos hasta el ' + esc(V.debe.hasta) + '; lo entregado o recogido después no está contado).</div>' +
+      '<div class="error" id="avisoTon" aria-live="polite">' + esc(Lg.avisoToneles(V.debe.n, V.llenos, V.vacios) || '') + '</div>';
     h += '<h2>Lotes de los toneles llenos</h2><div class="suave">El lote viene en la etiqueta del tonel (ej. L26336). Una línea por lote, con cuántos llenos hay.</div>';
     V.lotes.forEach((x, i) => {
       h += '<div class="fila"><div style="flex:2">' + campoHtml('Lote ' + (i + 1), 'lo.' + i, x[0], { auto: 'characters' }) + '</div><div style="flex:1">' + campoHtml('Llenos', 'lc.' + i, x[1], { modo: 'numeric' }) + '</div>' +
@@ -458,6 +460,7 @@ function pVisita(partes) {
     else if (k.startsWith('lo.')) V.lotes[Number(k.slice(3))][0] = v;
     else if (k.startsWith('lc.')) V.lotes[Number(k.slice(3))][1] = el.value = v.replace(/\D/g, '');
     else if (k.startsWith('co.')) { el.value = v.replace(/[^0-9.,]/g, ''); V.co2[Number(k.slice(3))] = el.value; }
+    if (V.debe && (k === 'v.llenos' || k === 'v.vacios')) $('#avisoTon').textContent = Lg.avisoToneles(V.debe.n, V.llenos, V.vacios) || '';
   };
   const cab = cabecera(local.nombre, local.codigo + ' · Visita de ' + (V.seg ? 'seguimiento' : V.clase.toLowerCase()) + ' · ' + Lg.fechaTexto(V.fecha), '<button class="icono" data-a="guardarVisita" aria-label="Guardar">✓</button>', true);
   return { cab, cuerpo: h, nav: null, despues: () => {
@@ -477,11 +480,11 @@ async function guardarVisita(lotesVistos) {
   const V = VS, local = localDe(V.codigo), c = cat();
   const r = Lg.visitaAGuardar({
     local, anterior: V.anterior, fecha: V.fecha, rutaId: V.rutaId, tipoVisita: V.tipoVisita, cat: c, estados: estadosOp(), procesos: procesosOp(),
-    modo: V.modo, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios,
+    modo: V.modo, motivoNo: V.motivoNo, marcadas: Object.entries(V.marcadas), precios: Object.entries(V.precios), llenos: V.llenos, vacios: V.vacios, debe: V.debe && V.debe.n,
     co2: V.co2, competencia: Object.entries(V.comp), otros: V.otros, lotes: V.lotes, lotesVistos, cajas: V.cajas, obs: V.obs, estado: V.estado, estadoTocado: V.tocado, proceso: V.proceso,
   });
   if (r.error) { aviso(r.error); return; }
-  if (r.avisoLotes) { dialogo('Revisa los lotes', '<div class="t">' + esc(r.avisoLotes) + '</div>', btn('cerrar', 'Revisar') + btn('guardarSinLotes', 'Guardar así')); return; }
+  if (r.avisoLotes) { dialogo('Revisa los toneles', '<div class="t" style="white-space:pre-line">' + esc(r.avisoLotes) + '</div>', btn('cerrar', 'Revisar') + btn('guardarSinLotes', 'Guardar así')); return; }
   await mut(e => { let s = Lg.guardarVisita(e, r.visita, ahora()).estado; if (r.local) s = Lg.guardarLocal(s, r.local, ahora()).estado; return s; });
   const falta = r.local ? Lg.faltan(r.local, c) : [];
   aviso(falta.length ? 'Visita guardada. Faltan datos de la ficha: ' + falta.map(k => Lg.CAMPOS_OBLIGATORIOS[k]).join(', ') : 'Visita guardada');

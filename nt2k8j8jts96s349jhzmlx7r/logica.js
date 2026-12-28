@@ -724,6 +724,13 @@
         return { semanas: o.semanas || [], dias: o.dias || [], objetivo: o.objetivo === undefined ? 2 : o.objetivo, mediana: series(o.mediana),
             clientes: new Map(o.clientes.map(c => [c.id, { datos: c, largo: c.largo || [], series: series(c), texto: c.texto || null }])) };
     }
+    /** Fichas.Cliente.debeTener: { n, hasta } con los toneles que debe tener el cliente según el último paquete, o null */
+    function debeTener(e, codigo) {
+        const g = ligaDe(e), c = g && g.fichas && g.fichas.clientes.get(codigo);
+        if (!c) return null;
+        const d = c.datos, n = d.piso ? Number(d.piso) : d.comprados ? Number(d.comprados) - Number(d.devueltos || 0) : -1;
+        return n >= 0 ? { n, hasta: g.hasta } : null;
+    }
     /** Fichas.textoViejo: más de 14 días desde los datos (hasta: dd/mm/aaaa; hoy: aaaa-mm-dd) */
     function textoViejo(hasta, hoy) { return hasta.length === 10 && sumarDias(hasta.slice(6) + '-' + hasta.slice(3, 5) + '-' + hasta.slice(0, 2), 14) < hoy; }
     /** Fichas.aMedias */
@@ -1212,10 +1219,17 @@
         if (!lotes.length) return n > 0 ? 'Hay ' + n + ' toneles llenos y ningún lote apuntado.' : null;
         return suma !== n ? 'Los lotes suman ' + suma + ' toneles y hay ' + n + ' llenos.' : null;
     }
+    /** Modelo.avisoToneles: texto si llenos + vacíos no son los que debe tener, o null */
+    function avisoToneles(debe, llenos, vacios) {
+        if (debe === null || debe === undefined || (esBlanco(llenos) && esBlanco(vacios))) return null;
+        const hay = (Number(trimKt(llenos)) || 0) + (Number(trimKt(vacios)) || 0);
+        if (hay === debe) return null;
+        return 'Llenos y vacíos suman ' + hay + ' y debe tener ' + debe + ' (' + (hay < debe ? debe - hay + ' de menos' : hay - debe + ' de más') + ').';
+    }
     /**
      * VisitaScreen.guardar. d = { local, anterior, fecha, rutaId, tipoVisita, cat, estados, procesos, hecha, motivoNo, marcadas,
-     * precios, competencia, otros, llenos, vacios, co2, lotes, lotesVistos, cajas, obs, estado, estadoTocado, proceso }.
-     * Devuelve { error }, { avisoLotes } (los lotes no cuadran: volver a llamar con lotesVistos para guardar así) o { visita, local } (local = null si no se hizo: el cliente no cambia). Guardar la visita no marca el
+     * precios, competencia, otros, llenos, vacios, debe, co2, lotes, lotesVistos, cajas, obs, estado, estadoTocado, proceso }.
+     * Devuelve { error }, { avisoLotes } (los toneles o los lotes no cuadran: volver a llamar con lotesVistos para guardar así) o { visita, local } (local = null si no se hizo: el cliente no cambia). Guardar la visita no marca el
      * cliente como cambiado.
      */
     function visitaAGuardar(d) {
@@ -1257,7 +1271,7 @@
         const ventas = d.hecha && cl === CLASE_VENTAS;
         if (ventas && (d.otros || []).some(otroAMedias)) return { error: 'Completa la marca y el precio de la competencia, o quita esa línea' };
         if (ventas && !d.lotesVistos) {
-            const a = avisoLotes(lotesLimpios(d.lotes || []), d.llenos);
+            const a = [avisoToneles(d.debe, d.llenos, d.vacios), avisoLotes(lotesLimpios(d.lotes || []), d.llenos)].filter(Boolean).join('\n');
             if (a) return { avisoLotes: a };
         }
         const obs = trimKt(d.obs);
@@ -1355,7 +1369,7 @@
 
     return {
         // texto y números como Kotlin/Java
-        ligaDe, ligaArriba, fichaAMedias, textoViejo, escalaFicha, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
+        ligaDe, ligaArriba, debeTener, avisoToneles, fichaAMedias, textoViejo, escalaFicha, trimKt, esBlanco, toIntOrNullKt, parseDoubleJava, dobleJava, formatoJava, utf8, igualSinMayus, igualNocase,
         // fechas
         hoyIso, msAFecha, fechaTexto, sumarDias, diaSemana, lunes, nombreDia, lunesEspeciales, fechaValida, DIAS,
         // catálogo y puntuación
